@@ -252,12 +252,13 @@ async fn take_settled(
         if now.duration_since(entry.at) < debounce {
             return true;
         }
-        if let Some(state) = states.get(path) {
-            if state.is_some() && *state != entry.seen {
-                entry.seen = *state;
-                entry.at = now;
-                return true;
-            }
+        if let Some(state) = states.get(path)
+            && state.is_some()
+            && *state != entry.seen
+        {
+            entry.seen = *state;
+            entry.at = now;
+            return true;
         }
         ready.push(WatchEvent {
             kind: entry.kind,

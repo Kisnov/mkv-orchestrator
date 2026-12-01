@@ -2,21 +2,10 @@
 //! surface. Both were inherited from the retired .NET CLI, so a change here
 //! breaks somebody's automation rather than just their expectations.
 
-use std::path::PathBuf;
 use std::process::Command;
 
-fn binary() -> PathBuf {
-    // The integration test binary sits next to the one under test.
-    let mut path = std::env::current_exe().expect("test binary path");
-    path.pop();
-    if path.ends_with("deps") {
-        path.pop();
-    }
-    path.join(format!("mkvo{}", std::env::consts::EXE_SUFFIX))
-}
-
 fn run(args: &[&str]) -> (i32, String, String) {
-    let output = Command::new(binary())
+    let output = Command::new(env!("CARGO_BIN_EXE_mkvo"))
         .args(args)
         .output()
         .expect("the mkvo binary should be built alongside this test");
