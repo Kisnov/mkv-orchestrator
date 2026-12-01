@@ -58,6 +58,8 @@ impl SqliteStore {
     }
 
     pub fn record_rename_batch(&self, batch: &RenameBatch) -> StoreResult<()> {
+        let total_files =
+            i64::try_from(batch.entries.len()).map_err(|_| StoreError::NumericOverflow)?;
         let mut connection = self.connection()?;
         let transaction = connection.transaction()?;
         transaction.execute(
@@ -72,7 +74,7 @@ impl SqliteStore {
                 batch.undone_at_ms,
                 batch.provider,
                 batch.template,
-                batch.entries.len(),
+                total_files,
             ],
         )?;
         transaction.execute(
@@ -83,7 +85,7 @@ impl SqliteStore {
             let mut insert = transaction.prepare(
                 "INSERT INTO rename_entries (batch_id, position, original_path, renamed_path) VALUES (?1, ?2, ?3, ?4)",
             )?;
-            for (position, entry) in batch.entries.iter().enumerate() {
+            for (position, entry) in (0_i64..).zip(&batch.entries) {
                 insert.execute(params![
                     batch.id,
                     position,
@@ -415,7 +417,7 @@ mod tests {
                          VALUES (?1, ?2, ?3, ?4)",
                         params![
                             old.id.to_string(),
-                            position,
+                            i64::try_from(position).unwrap(),
                             path_text(&entry.original_path),
                             path_text(&entry.renamed_path),
                         ],
