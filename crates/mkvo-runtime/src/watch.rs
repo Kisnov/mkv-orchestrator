@@ -518,7 +518,12 @@ mod tests {
         std::fs::remove_file(library.root.join("gone.mkv")).unwrap();
 
         let dependencies = library.runtime.dependencies();
-        reconcile_roots(dependencies, &[library.root.clone()], &BTreeSet::new()).await;
+        reconcile_roots(
+            dependencies,
+            std::slice::from_ref(&library.root),
+            &BTreeSet::new(),
+        )
+        .await;
 
         assert_eq!(dependencies.cache.count().await.unwrap(), 1);
         assert_eq!(library.probe.0.load(Ordering::SeqCst), 2);
@@ -554,7 +559,12 @@ mod tests {
         }
 
         let dependencies = library.runtime.dependencies();
-        reconcile_roots(dependencies, &[library.root.clone()], &BTreeSet::new()).await;
+        reconcile_roots(
+            dependencies,
+            std::slice::from_ref(&library.root),
+            &BTreeSet::new(),
+        )
+        .await;
 
         assert_eq!(dependencies.cache.count().await.unwrap(), 2);
     }
@@ -599,7 +609,12 @@ mod tests {
         dependencies.cache.upsert(&file).await.unwrap();
         let probed = library.probe.0.load(Ordering::SeqCst);
 
-        reconcile_roots(dependencies, &[library.root.clone()], &BTreeSet::new()).await;
+        reconcile_roots(
+            dependencies,
+            std::slice::from_ref(&library.root),
+            &BTreeSet::new(),
+        )
+        .await;
 
         assert_eq!(dependencies.cache.count().await.unwrap(), 1);
         assert_eq!(

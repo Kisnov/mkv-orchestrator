@@ -75,7 +75,7 @@ Screenshots live in [`docs/screenshots/`](docs/screenshots/); see that folder's 
 ### Required For Running From Source
 
 - Windows desktop environment. Linux and macOS build from the same sources.
-- Rust 1.88 or newer.
+- Rust 1.100 or newer.
 - Node.js 22 or newer.
 - Git, if you are cloning from GitHub.
 

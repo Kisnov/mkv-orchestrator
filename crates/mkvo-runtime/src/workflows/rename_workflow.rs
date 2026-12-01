@@ -730,39 +730,33 @@ impl MkvoRuntime {
                     .strip_prefix("Episode ")
                     .is_some_and(|number| number.parse::<u32>().is_ok())
             })
+            && let Ok(tvdb) = self.provider_client(Some("tvdb"), language).await
+            && let Ok(results) = tvdb
+                .search(
+                    media_name,
+                    language,
+                    tokio_util::sync::CancellationToken::new(),
+                )
+                .await
+            && let Some(match_result) = results.into_iter().find(|result| {
+                result.provider == MetadataProvider::Tvdb
+                    && result.title.eq_ignore_ascii_case(media_name)
+            })
+            && let Ok(fallback) = tvdb
+                .episodes(
+                    &match_result.id,
+                    language,
+                    tokio_util::sync::CancellationToken::new(),
+                )
+                .await
+            && fallback.iter().any(|episode| {
+                episode
+                    .title
+                    .strip_prefix("Episode ")
+                    .is_none_or(|number| number.parse::<u32>().is_err())
+            })
         {
-            if let Ok(tvdb) = self.provider_client(Some("tvdb"), language).await {
-                if let Ok(results) = tvdb
-                    .search(
-                        media_name,
-                        language,
-                        tokio_util::sync::CancellationToken::new(),
-                    )
-                    .await
-                {
-                    if let Some(match_result) = results.into_iter().find(|result| {
-                        result.provider == MetadataProvider::Tvdb
-                            && result.title.eq_ignore_ascii_case(media_name)
-                    }) {
-                        if let Ok(fallback) = tvdb
-                            .episodes(
-                                &match_result.id,
-                                language,
-                                tokio_util::sync::CancellationToken::new(),
-                            )
-                            .await
-                            && fallback.iter().any(|episode| {
-                                episode
-                                    .title
-                                    .strip_prefix("Episode ")
-                                    .is_none_or(|number| number.parse::<u32>().is_err())
-                            })
-                        {
-                            return Ok(fallback);
-                        }
-                    }
-                }
-            }
+            return Ok(fallback);
         }
 
         Ok(episodes)

@@ -7,7 +7,7 @@ RUN npm ci
 COPY web/ ./
 RUN npm run build
 
-FROM rust:1.88-bookworm AS rust-base
+FROM rust:1.100-bookworm AS rust-base
 WORKDIR /src
 # libdbus is needed to build, not to work: the keyring crate reaches the Linux
 # secret service over D-Bus. A container has no session bus, so the store

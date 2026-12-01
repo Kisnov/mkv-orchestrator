@@ -798,11 +798,11 @@ impl MkvoRuntime {
                 continue;
             }
             // A failed replace may already have taken the old file: then this is the only copy.
-            if let Some(replaced) = replaced {
-                if !file_system.exists(&replaced).await.unwrap_or(false) {
-                    kept.push(temporary.display().to_string());
-                    continue;
-                }
+            if let Some(replaced) = replaced
+                && !file_system.exists(&replaced).await.unwrap_or(false)
+            {
+                kept.push(temporary.display().to_string());
+                continue;
             }
             if let Err(error) = file_system.remove_file(&temporary).await {
                 failures.push(format!("temporary file was left behind: {error}"));
@@ -1470,14 +1470,13 @@ fn ass_font_names(content: &str) -> BTreeSet<String> {
                     .split(',')
                     .map(str::trim)
                     .position(|field| field.eq_ignore_ascii_case("Fontname"));
-            } else if let Some(value) = line.strip_prefix("Style:") {
-                if let Some(name) = font_index
+            } else if let Some(value) = line.strip_prefix("Style:")
+                && let Some(name) = font_index
                     .and_then(|index| value.split(',').nth(index))
                     .map(str::trim)
                     .filter(|name| !name.is_empty())
-                {
-                    names.insert(font_match_key(name));
-                }
+            {
+                names.insert(font_match_key(name));
             }
         }
         let mut rest = line;
@@ -1676,11 +1675,13 @@ fn transform_ass_document(
                     .position(|field| field.eq_ignore_ascii_case("Text"));
             } else if let Some(value) = line.strip_prefix("Dialogue:") {
                 let mut fields = value.split(',').map(str::to_owned).collect::<Vec<_>>();
-                if let (Some(start), Some(end)) = (event_start_index, event_end_index) {
-                    if offset_ms != 0 && start < fields.len() && end < fields.len() {
-                        fields[start] = shift_ass_time(&fields[start], offset_ms)?;
-                        fields[end] = shift_ass_time(&fields[end], offset_ms)?;
-                    }
+                if let (Some(start), Some(end)) = (event_start_index, event_end_index)
+                    && offset_ms != 0
+                    && start < fields.len()
+                    && end < fields.len()
+                {
+                    fields[start] = shift_ass_time(&fields[start], offset_ms)?;
+                    fields[end] = shift_ass_time(&fields[end], offset_ms)?;
                 }
                 if let Some(text) = event_text_index.filter(|index| *index < fields.len()) {
                     fields[text] = replace_ass_inline_fonts(&fields[text..].join(","), font);
