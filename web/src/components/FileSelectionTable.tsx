@@ -14,12 +14,13 @@ const notice = "flex items-center gap-2 rounded-md border border-warning bg-inpu
 const moveKeys = ["ArrowDown", "ArrowUp", "Home", "End"];
 const fileColumnWidthKey = "mkvo.web.fileColumnWidth";
 const minFileColumnWidth = 160;
+const maxFileColumnWidth = 3000;
 
 // Shared by every page's file table; none means the column fills the free space.
 function readFileColumnWidth() {
   try {
     const value = Number(localStorage.getItem(fileColumnWidthKey));
-    return value >= minFileColumnWidth ? value : null;
+    return value >= minFileColumnWidth && value <= maxFileColumnWidth ? value : null;
   } catch {
     return null;
   }
@@ -54,7 +55,7 @@ export function FileSelectionTable({ title, files, templateFile, selection, colu
   const fileWidthStyle = fileWidth === null ? undefined : { minWidth: fileWidth, maxWidth: "none" };
 
   function resizeFileColumn(next: number | null) {
-    const width = next === null ? null : Math.max(minFileColumnWidth, Math.round(next));
+    const width = next === null ? null : Math.min(maxFileColumnWidth, Math.max(minFileColumnWidth, Math.round(next)));
     setFileWidth(width);
     try {
       if (width === null) localStorage.removeItem(fileColumnWidthKey);
@@ -260,6 +261,9 @@ function ColumnResizer({ width, onChange }: { width: number | null; onChange: (w
       aria-label="Resize File column"
       aria-orientation="vertical"
       aria-valuenow={width ?? undefined}
+      aria-valuemin={minFileColumnWidth}
+      aria-valuemax={maxFileColumnWidth}
+      aria-valuetext={width === null ? "Automatic" : `${width} pixels`}
       tabIndex={0}
       onPointerDown={(event) => {
         event.preventDefault();
@@ -277,7 +281,8 @@ function ColumnResizer({ width, onChange }: { width: number | null; onChange: (w
       onKeyDown={(event) => {
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home") return;
         event.preventDefault();
-        const current = width ?? event.currentTarget.parentElement!.getBoundingClientRect().width;
+        // From the rendered width: below the free space the column fills, a smaller width shows no change.
+        const current = event.currentTarget.parentElement!.getBoundingClientRect().width;
         onChange(event.key === "Home" ? null : current + (event.key === "ArrowRight" ? 40 : -40));
       }}
       className="absolute inset-y-1 right-0 w-1.5 cursor-col-resize touch-none rounded bg-border hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"

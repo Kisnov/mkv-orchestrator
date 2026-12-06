@@ -63,24 +63,34 @@ describe("FileSelectionTable", () => {
   it("widens the File column from the keyboard, remembers it, and Home gives the free space back", async () => {
     const user = userEvent.setup();
     localStorage.removeItem("mkvo.web.fileColumnWidth");
+    // jsdom lays nothing out: the header fills 300 px of free space unless its minimum is wider.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return { width: Math.max(parseFloat(this.style.minWidth) || 0, 300) } as DOMRect;
+    });
     const { unmount } = render(<Harness />);
     const handle = screen.getByRole("separator", { name: "Resize File column" });
+    const header = screen.getByRole("columnheader", { name: /File/ });
 
     handle.focus();
+    // Narrower than the free space shows no change, so each step starts from the rendered width.
+    await user.keyboard("{ArrowLeft}{ArrowLeft}");
+    expect(handle).toHaveAttribute("aria-valuenow", "260");
     await user.keyboard("{ArrowRight}");
-    // jsdom lays nothing out, so the column starts from 0 and the minimum applies.
-    expect(handle).toHaveAttribute("aria-valuenow", "160");
+    expect(handle).toHaveAttribute("aria-valuenow", "340");
     await user.keyboard("{ArrowRight}");
-    expect(handle).toHaveAttribute("aria-valuenow", "200");
-    expect(localStorage.getItem("mkvo.web.fileColumnWidth")).toBe("200");
+    expect(handle).toHaveAttribute("aria-valuenow", "380");
+    expect(header).toHaveStyle({ minWidth: "380px" });
+    expect(localStorage.getItem("mkvo.web.fileColumnWidth")).toBe("380");
     unmount();
 
     render(<Harness />);
     const again = screen.getByRole("separator", { name: "Resize File column" });
-    expect(again).toHaveAttribute("aria-valuenow", "200");
+    expect(again).toHaveAttribute("aria-valuenow", "380");
     again.focus();
     await user.keyboard("{Home}");
     expect(again).not.toHaveAttribute("aria-valuenow");
+    expect(again).toHaveAttribute("aria-valuetext", "Automatic");
+    expect(screen.getByRole("columnheader", { name: /File/ }).style.minWidth).toBe("");
     expect(localStorage.getItem("mkvo.web.fileColumnWidth")).toBeNull();
   });
 
