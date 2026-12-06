@@ -565,6 +565,24 @@ describe("Library poster workflow", () => {
     expect(await screen.findByRole("heading", { name: "Scan" })).toBeInTheDocument();
   });
 
+  it("checks titles by clicking their posters while Select is on", async () => {
+    const user = userEvent.setup();
+    const show = (name: string): LibraryAuditRow => ({ ...auditRow(1, false), folderPath: `/media/tv/${name}/Season 1`, folderName: `${name} / Season 1` });
+    openTitleWith({ buildLibraryAudit: () => Promise.resolve({ summary: { groups: 2, files: 2, issueGroups: 0, standardGroups: 2 }, items: [show("Alpha Show"), show("Beta Show")] }) });
+
+    await screen.findByRole("button", { name: "Open Alpha Show library details" });
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    expect(screen.getByText("0 selected")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Select Alpha Show" }));
+    expect(screen.getByRole("button", { name: "Select Alpha Show" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("checkbox", { name: "Select Alpha Show" })).toBeChecked();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Select" }));
+    await user.click(screen.getByRole("button", { name: "Open Beta Show library details" }));
+    expect(screen.getByRole("dialog", { name: "Beta Show library details" })).toBeInTheDocument();
+  });
+
   function openTitleWith(overrides: Partial<BackendClient>) {
     const backend = posterBackend({ getLibraryCatalog: () => Promise.resolve({ items: [] }), getLibraryLocalArtwork: () => Promise.reject(new Error("No local poster")), ...overrides });
     renderWithBackend(
