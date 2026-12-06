@@ -22,6 +22,9 @@ pub struct LibraryAuditGroup {
     pub all_file_paths: Vec<PathBuf>,
     #[serde(default)]
     pub issue_file_paths: Vec<PathBuf>,
+    /// Files with an audio or subtitle track whose language is undetermined.
+    #[serde(default)]
+    pub undetermined_file_paths: Vec<PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub template_file_path: Option<PathBuf>,
     pub standard: LibraryStandard,

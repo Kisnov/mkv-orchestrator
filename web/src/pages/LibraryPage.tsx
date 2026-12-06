@@ -25,7 +25,7 @@ import {
 import { SectionHeader } from "../components/SectionHeader";
 import { useMediaLibraryActions } from "../state/MediaLibraryContext";
 
-type LibraryFilter = "all" | "matching" | "mismatch";
+type LibraryFilter = "all" | "matching" | "mismatch" | "undetermined";
 
 // Only the audit is kept: the file rows come back from the backend on a handoff.
 type LibraryViewSnapshot = {
@@ -310,6 +310,7 @@ export function LibraryPage() {
     return titles.filter((title) => {
       if (filter === "matching" && title.hasIssues) return false;
       if (filter === "mismatch" && !title.hasIssues) return false;
+      if (filter === "undetermined" && title.undeterminedFilePaths.length === 0) return false;
       return !query || title.title.toLocaleLowerCase().includes(query);
     });
   }, [filter, searchText, titles]);
@@ -467,6 +468,7 @@ export function LibraryPage() {
 
   const mismatchCount = titles.filter((title) => title.hasIssues).length;
   const matchingCount = titles.length - mismatchCount;
+  const undeterminedCount = titles.filter((title) => title.undeterminedFilePaths.length > 0).length;
 
   return (
     <div className="workspace-page flex h-full min-h-0 flex-col">
@@ -503,6 +505,7 @@ export function LibraryPage() {
               <StatusCount label="Titles" value={titles.length} tone="text-text" />
               <StatusCount label="Match" value={matchingCount} tone="text-success" />
               <StatusCount label="Mismatch" value={mismatchCount} tone="text-warning" />
+              <StatusCount label="Undetermined" value={undeterminedCount} tone="text-accent" />
             </div>
           </div>
         </div>
@@ -512,6 +515,7 @@ export function LibraryPage() {
             <FilterButton active={filter === "all"} onClick={() => setFilter("all")}>All</FilterButton>
             <FilterButton active={filter === "matching"} onClick={() => setFilter("matching")}>Matching</FilterButton>
             <FilterButton active={filter === "mismatch"} onClick={() => setFilter("mismatch")}>Mismatches</FilterButton>
+            <FilterButton active={filter === "undetermined"} onClick={() => setFilter("undetermined")}>Undetermined</FilterButton>
           </div>
           <div className={`truncate text-xs ${isBusy ? "text-accent" : "text-subtle"}`} title={statusText}>{statusText}</div>
         </div>
@@ -615,8 +619,9 @@ const LibraryPosterCard = memo(function LibraryPosterCard({ title, serverId, pos
     <button ref={card} type="button" onClick={() => onOpen(title.id)} onContextMenu={(event) => onContextMenu(event, title.id)} className="group -m-1 min-w-0 select-none p-1 text-left [contain-intrinsic-size:auto_9.875rem_auto_18.5rem] [content-visibility:auto]" title={title.title} aria-label={`Open ${title.title} library details`}>
       <div className="relative aspect-[2/3] overflow-hidden rounded-xl bg-[#64748B] ring-1 ring-border transition duration-150 group-hover:-translate-y-1 group-hover:ring-2 group-hover:ring-accent group-focus-visible:ring-2 group-focus-visible:ring-accent">
         {imageUrl ? <img src={imageUrl} alt={`${title.title} poster`} loading="lazy" onError={onImageError} className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center bg-[#64748B] px-4 text-center text-xs font-bold uppercase tracking-wider text-white"><div><Film size={34} className="mx-auto mb-3 opacity-80" />No poster found</div></div>}
-        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-2 pb-2 pt-10">
+        <div className="absolute inset-x-0 bottom-0 flex flex-wrap gap-1 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-2 pb-2 pt-10">
           <span className={`inline-flex rounded-md px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-wide ${title.hasIssues ? "bg-warning/20 text-warning" : "bg-success/20 text-success"}`}>{title.hasIssues ? `Mismatch · ${title.mismatchFileCount}` : "Match"}</span>
+          {title.undeterminedFilePaths.length ? <span className="inline-flex rounded-md bg-accent/20 px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-accent" title="Files with an audio or subtitle track of undetermined language">Und · {title.undeterminedFilePaths.length}</span> : null}
         </div>
       </div>
       <div className="mt-2 px-0.5"><div className="truncate text-sm font-semibold text-text">{title.title}</div><div className="mt-0.5 truncate text-xs text-subtle">{title.catalogItem?.year ? `${title.catalogItem.year} · ` : ""}{title.seasons.length} season{title.seasons.length === 1 ? "" : "s"} · {title.fileCount} files</div></div>
@@ -640,7 +645,7 @@ function LibraryTitleDialog({ title, serverId, sending, handoffMessage, onClose,
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <section role="dialog" aria-modal="true" aria-label={`${title.title} library details`} className="flex max-h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
         <header className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-5 py-4">
-          <div className="min-w-0"><div className="flex items-center gap-2"><h2 className="truncate text-xl font-semibold">{title.title}</h2><span className={`shrink-0 rounded-md px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-wide ${title.hasIssues ? "bg-warning/20 text-warning" : "bg-success/20 text-success"}`}>{title.hasIssues ? "Mismatch" : "Match"}</span></div><p className="mt-1 text-sm text-muted">{title.seasons.length} season{title.seasons.length === 1 ? "" : "s"} · {title.fileCount} files · {title.mismatchFileCount} mismatched{serverId && title.catalogItem?.hasPoster ? " · Media-server artwork" : ""}</p></div>
+          <div className="min-w-0"><div className="flex items-center gap-2"><h2 className="truncate text-xl font-semibold">{title.title}</h2><span className={`shrink-0 rounded-md px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-wide ${title.hasIssues ? "bg-warning/20 text-warning" : "bg-success/20 text-success"}`}>{title.hasIssues ? "Mismatch" : "Match"}</span></div><p className="mt-1 text-sm text-muted">{title.seasons.length} season{title.seasons.length === 1 ? "" : "s"} · {title.fileCount} files · {title.mismatchFileCount} mismatched{title.undeterminedFilePaths.length ? ` · ${title.undeterminedFilePaths.length} undetermined` : ""}{serverId && title.catalogItem?.hasPoster ? " · Media-server artwork" : ""}</p></div>
           <button type="button" onClick={onClose} aria-label="Close library details" className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-button-hover hover:text-text"><X size={17} /></button>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto p-5">
@@ -653,6 +658,7 @@ function LibraryTitleDialog({ title, serverId, sending, handoffMessage, onClose,
                 <div className="mt-3 grid gap-2 text-xs md:grid-cols-3"><ProfileValue label="Video" value={season.standardVideo} /><ProfileValue label="Audio" value={season.standardAudio} /><ProfileValue label="Subtitles" value={season.standardSubtitles} /></div>
                 <div className="mt-3 text-xs text-subtle">Template: <span className="text-template">{season.templateFileName}</span></div>
                 {season.issues.length ? <ul className="mt-3 space-y-1.5 text-sm text-warning">{season.issues.map((issue, index) => <li key={`${issue}-${index}`}>• {issue}</li>)}</ul> : <div className="mt-3 text-sm text-success">All scanned files match this season’s metadata profile.</div>}
+                {season.undeterminedFilePaths.length ? <div className="mt-3"><div className="text-xs font-semibold uppercase tracking-wide text-accent">Undetermined language · {season.undeterminedFilePaths.length}</div><ul className="mt-1.5 space-y-1 text-sm text-muted">{season.undeterminedFilePaths.map((path) => <li key={path} className="break-all" title={path}>{folderName(path)}</li>)}</ul></div> : null}
               </section>
             ))}
           </div>
@@ -697,7 +703,7 @@ export function librarySourceOptions(settings: WebSettings | undefined): Library
   return [...roots, ...grouped.values()];
 }
 
-export type LibraryTitle = { id: string; title: string; catalogItem?: LibraryCatalogItem; seasons: LibraryAuditRow[]; fileCount: number; mismatchFileCount: number; hasIssues: boolean; allFilePaths: string[] };
+export type LibraryTitle = { id: string; title: string; catalogItem?: LibraryCatalogItem; seasons: LibraryAuditRow[]; fileCount: number; mismatchFileCount: number; hasIssues: boolean; allFilePaths: string[]; undeterminedFilePaths: string[] };
 
 export function buildLibraryTitles(rows: LibraryAuditRow[], catalogItems: LibraryCatalogItem[]): LibraryTitle[] {
   const catalogByTitle = new Map(catalogItems.map((item) => [titleKey(item.title), item]));
@@ -705,12 +711,13 @@ export function buildLibraryTitles(rows: LibraryAuditRow[], catalogItems: Librar
   for (const row of rows) {
     const title = auditTitle(row);
     const key = titleKey(title);
-    const current = grouped.get(key) ?? { id: key || normalizePath(row.folderPath), title, catalogItem: catalogByTitle.get(key), seasons: [], fileCount: 0, mismatchFileCount: 0, hasIssues: false, allFilePaths: [] };
+    const current = grouped.get(key) ?? { id: key || normalizePath(row.folderPath), title, catalogItem: catalogByTitle.get(key), seasons: [], fileCount: 0, mismatchFileCount: 0, hasIssues: false, allFilePaths: [], undeterminedFilePaths: [] };
     current.seasons.push(row);
     current.fileCount += row.fileCount;
     current.mismatchFileCount += row.issueFilePaths.length;
     current.hasIssues ||= row.hasIssues;
     current.allFilePaths.push(...row.allFilePaths);
+    current.undeterminedFilePaths.push(...row.undeterminedFilePaths);
     grouped.set(key, current);
   }
   return [...grouped.values()].map((title) => ({ ...title, allFilePaths: uniquePaths(title.allFilePaths), seasons: [...title.seasons].sort((left, right) => seasonLabel(left).localeCompare(seasonLabel(right), undefined, { numeric: true })) })).sort((left, right) => left.title.localeCompare(right.title, undefined, { numeric: true }));
@@ -816,7 +823,8 @@ const librarySnapshotStoreName = "snapshots";
 function librarySnapshotSignature(source: LibrarySourceOption, settings: WebSettings | undefined) {
   const paths = source.paths.map(normalizePath).sort();
   const ignored = [...(settings?.ignoredScanFolderNames ?? [])].map((value) => value.trim().toLocaleLowerCase()).filter(Boolean).sort();
-  return JSON.stringify({ id: source.id, paths, ignored });
+  // `audit` names the row shape, so snapshots saved before a field was added are rebuilt.
+  return JSON.stringify({ id: source.id, paths, ignored, audit: 2 });
 }
 
 function openLibrarySnapshotDatabase(): Promise<IDBDatabase | null> {

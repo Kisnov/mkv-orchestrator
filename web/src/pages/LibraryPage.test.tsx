@@ -26,6 +26,7 @@ function auditRow(season: number, hasIssues: boolean): LibraryAuditRow {
     issueSummary: hasIssues ? "1 issue(s)" : "Standard",
     issues: hasIssues ? ["Episode 02.mkv: subtitles mismatch"] : [],
     issueFilePaths: hasIssues ? [`${root}/Episode 02.mkv`] : [],
+    undeterminedFilePaths: [],
     allFilePaths: [`${root}/Episode 01.mkv`, `${root}/Episode 02.mkv`]
   };
 }
@@ -409,6 +410,28 @@ describe("Library poster workflow", () => {
       ...overrides
     };
   }
+
+  it("filters to titles with undetermined tracks and lists those files", async () => {
+    const user = userEvent.setup();
+    const show = (name: string, undetermined: string[]): LibraryAuditRow => ({ ...auditRow(1, false), folderPath: `/media/tv/${name}/Season 1`, folderName: `${name} / Season 1`, undeterminedFilePaths: undetermined });
+    const rows = [show("Alpha Show", ["/media/tv/Alpha Show/Season 1/Alpha 02.mkv"]), show("Beta Show", [])];
+    renderWithBackend(
+      <MediaLibraryProvider><LibraryPage /></MediaLibraryProvider>,
+      posterBackend({
+        getLibraryCatalog: () => Promise.resolve({ items: [] }),
+        getLibraryLocalArtwork: () => Promise.reject(new Error("No local poster")),
+        buildLibraryAudit: () => Promise.resolve({ summary: { groups: 2, files: 4, issueGroups: 0, standardGroups: 2 }, items: rows })
+      })
+    );
+
+    expect(await screen.findByRole("button", { name: /open beta show library details/i })).toBeInTheDocument();
+    expect(screen.getByText("Und · 1")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Undetermined" }));
+
+    expect(screen.queryByRole("button", { name: /open beta show library details/i })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /open alpha show library details/i }));
+    expect(within(screen.getByRole("dialog")).getByText("Alpha 02.mkv")).toBeInTheDocument();
+  });
 
   it("loads a media-server poster as an image URL instead of inline data", async () => {
     const getLibraryArtwork = vi.fn();

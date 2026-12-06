@@ -180,6 +180,11 @@ fn build_group(root: &Path, key: AuditGroupKey, files: &[&MediaFile]) -> Library
         relative_folder: key.relative_folder,
         all_file_paths: files.iter().map(|file| file.path.clone()).collect(),
         issue_file_paths: issue_paths.into_iter().collect(),
+        undetermined_file_paths: files
+            .iter()
+            .filter(|file| has_undetermined_track(file))
+            .map(|file| file.path.clone())
+            .collect(),
         template_file_path,
         standard,
         issues,
@@ -285,6 +290,14 @@ fn add_episode_issues(
             related_paths: Vec::new(),
         });
     }
+}
+
+// Video is left out: nearly every video track is `und`.
+fn has_undetermined_track(file: &MediaFile) -> bool {
+    file.tracks.iter().any(|track| {
+        matches!(track.kind, TrackKind::Audio | TrackKind::Subtitle)
+            && track.language_or_undetermined() == "und"
+    })
 }
 
 fn video_signature(file: &MediaFile) -> String {
@@ -839,6 +852,28 @@ mod tests {
                 .issues
                 .iter()
                 .any(|issue| issue.kind == LibraryIssueKind::PossibleMissingEpisode)
+        );
+    }
+
+    #[test]
+    fn audit_lists_files_with_undetermined_audio_or_subtitles() {
+        let mut subtitled = media("root/Show/Season 1/Show S01E03.mkv", "eng");
+        subtitled
+            .tracks
+            .push(track(2, TrackKind::Subtitle, "", "SubRip"));
+        let files = vec![
+            media("root/Show/Season 1/Show S01E01.mkv", "eng"),
+            media("root/Show/Season 1/Show S01E02.mkv", "und"),
+            subtitled,
+        ];
+        let audit = LibraryAuditService.build("root", &files, &[]);
+
+        assert_eq!(
+            audit.groups[0].undetermined_file_paths,
+            vec![
+                PathBuf::from("root/Show/Season 1/Show S01E02.mkv"),
+                PathBuf::from("root/Show/Season 1/Show S01E03.mkv"),
+            ]
         );
     }
 
