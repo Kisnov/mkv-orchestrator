@@ -153,6 +153,7 @@ pub async fn cleanup(runtime: &MkvoRuntime, args: CleanupArgs) -> Result<u8> {
         selected_forced_audio: String::new(),
         selected_default_subtitle: String::new(),
         selected_forced_subtitle: String::new(),
+        file_tracks: Vec::new(),
         plan_id: None,
         plan_fingerprint: None,
         idempotency_key: None,

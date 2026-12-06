@@ -435,6 +435,16 @@ export interface PropEditActionRow {
 
 export type PropEditApplyRequest = PropEditPreviewRequest;
 
+export interface PropEditFileTracks {
+  "path": string;
+  "audioTracks": Array<PropEditTrackConfigRow>;
+  "subtitleTracks": Array<PropEditTrackConfigRow>;
+  "selectedDefaultAudio": string;
+  "selectedForcedAudio": string;
+  "selectedDefaultSubtitle": string;
+  "selectedForcedSubtitle": string;
+}
+
 export type PropEditNoChangeRow = PropEditSkippedRow;
 
 export interface PropEditPreviewRequest {
@@ -453,6 +463,7 @@ export interface PropEditPreviewRequest {
   "selectedForcedAudio": string;
   "selectedDefaultSubtitle": string;
   "selectedForcedSubtitle": string;
+  "fileTracks": Array<PropEditFileTracks>;
   "planId"?: string | null;
   "planFingerprint"?: string | null;
   "idempotencyKey"?: string | null;
@@ -970,6 +981,7 @@ export interface ContractTypes {
   OperationLogResponse: OperationLogResponse;
   PropEditActionRow: PropEditActionRow;
   PropEditApplyRequest: PropEditApplyRequest;
+  PropEditFileTracks: PropEditFileTracks;
   PropEditNoChangeRow: PropEditNoChangeRow;
   PropEditPreviewRequest: PropEditPreviewRequest;
   PropEditPreviewResponse: PropEditPreviewResponse;
@@ -1103,8 +1115,9 @@ export const contractSchemas: Record<ContractName, ContractSchema> = {
   OperationLogResponse: { kind: "object", fields: { "entries": { optional: false, schema: { kind: "array", item: { kind: "ref", name: "OperationLogEntry" } } } }, flatten: [] },
   PropEditActionRow: { kind: "object", fields: { "index": { optional: false, schema: { kind: "number", integer: true, unsigned: true } }, "filePath": { optional: false, schema: { kind: "string" } }, "fileName": { optional: false, schema: { kind: "string" } }, "description": { optional: false, schema: { kind: "string" } }, "command": { optional: false, schema: { kind: "string" } } }, flatten: [] },
   PropEditApplyRequest: { kind: "ref", name: "PropEditPreviewRequest" },
+  PropEditFileTracks: { kind: "object", fields: { "path": { optional: false, schema: { kind: "string" } }, "audioTracks": { optional: false, schema: { kind: "array", item: { kind: "ref", name: "PropEditTrackConfigRow" } } }, "subtitleTracks": { optional: false, schema: { kind: "array", item: { kind: "ref", name: "PropEditTrackConfigRow" } } }, "selectedDefaultAudio": { optional: false, schema: { kind: "string" } }, "selectedForcedAudio": { optional: false, schema: { kind: "string" } }, "selectedDefaultSubtitle": { optional: false, schema: { kind: "string" } }, "selectedForcedSubtitle": { optional: false, schema: { kind: "string" } } }, flatten: [] },
   PropEditNoChangeRow: { kind: "ref", name: "PropEditSkippedRow" },
-  PropEditPreviewRequest: { kind: "object", fields: { "files": { optional: false, schema: { kind: "array", item: { kind: "ref", name: "MediaFileRow" } } }, "selectedPaths": { optional: false, schema: { kind: "array", item: { kind: "string" } } }, "templatePath": { optional: true, schema: { kind: "union", variants: [{ kind: "string" }, { kind: "null" }] } }, "containerTitleMode": { optional: false, schema: { kind: "ref", name: "TitleEditMode" } }, "customContainerTitle": { optional: false, schema: { kind: "string" } }, "videoTitleMode": { optional: false, schema: { kind: "ref", name: "TitleEditMode" } }, "customVideoTitle": { optional: false, schema: { kind: "string" } }, "videoTrackLanguage": { optional: true, schema: { kind: "union", variants: [{ kind: "string" }, { kind: "null" }] } }, "selectedDefaultVideo": { optional: false, schema: { kind: "string" } }, "audioTracks": { optional: false, schema: { kind: "array", item: { kind: "ref", name: "PropEditTrackConfigRow" } } }, "subtitleTracks": { optional: false, schema: { kind: "array", item: { kind: "ref", name: "PropEditTrackConfigRow" } } }, "selectedDefaultAudio": { optional: false, schema: { kind: "string" } }, "selectedForcedAudio": { optional: false, schema: { kind: "string" } }, "selectedDefaultSubtitle": { optional: false, schema: { kind: "string" } }, "selectedForcedSubtitle": { optional: false, schema: { kind: "string" } }, "planId": { optional: true, schema: { kind: "union", variants: [{ kind: "string" }, { kind: "null" }] } }, "planFingerprint": { optional: true, schema: { kind: "union", variants: [{ kind: "string" }, { kind: "null" }] } }, "idempotencyKey": { optional: true, schema: { kind: "union", variants: [{ kind: "string" }, { kind: "null" }] } } }, flatten: [] },
+  PropEditPreviewRequest: { kind: "object", fields: { "files": { optional: false, schema: { kind: "array", item: { kind: "ref", name: "MediaFileRow" } } }, "selectedPaths": { optional: false, schema: { kind: "array", item: { kind: "string" } } }, "templatePath": { optional: true, schema: { kind: "union", variants: [{ kind: "string" }, { kind: "null" }] } }, "containerTitleMode": { optional: false, schema: { kind: "ref", name: "TitleEditMode" } }, "customContainerTitle": { optional: false, schema: { kind: "string" } }, "videoTitleMode": { optional: false, schema: { kind: "ref", name: "TitleEditMode" } }, "customVideoTitle": { optional: false, schema: { kind: "string" } }, "videoTrackLanguage": { optional: true, schema: { kind: "union", variants: [{ kind: "string" }, { kind: "null" }] } }, "selectedDefaultVideo": { optional: false, schema: { kind: "string" } }, "audioTracks": { optional: false, schema: { kind: "array", item: { kind: "ref", name: "PropEditTrackConfigRow" } } }, "subtitleTracks": { optional: false, schema: { kind: "array", item: { kind: "ref", name: "PropEditTrackConfigRow" } } }, "selectedDefaultAudio": { optional: false, schema: { kind: "string" } }, "selectedForcedAudio": { optional: false, schema: { kind: "string" } }, "selectedDefaultSubtitle": { optional: false, schema: { kind: "string" } }, "selectedForcedSubtitle": { optional: false, schema: { kind: "string" } }, "fileTracks": { optional: false, schema: { kind: "array", item: { kind: "ref", name: "PropEditFileTracks" } } }, "planId": { optional: true, schema: { kind: "union", variants: [{ kind: "string" }, { kind: "null" }] } }, "planFingerprint": { optional: true, schema: { kind: "union", variants: [{ kind: "string" }, { kind: "null" }] } }, "idempotencyKey": { optional: true, schema: { kind: "union", variants: [{ kind: "string" }, { kind: "null" }] } } }, flatten: [] },
   PropEditPreviewResponse: { kind: "object", fields: { "actions": { optional: false, schema: { kind: "array", item: { kind: "ref", name: "PropEditActionRow" } } }, "skipped": { optional: false, schema: { kind: "array", item: { kind: "ref", name: "PropEditSkippedRow" } } }, "noChange": { optional: false, schema: { kind: "array", item: { kind: "ref", name: "PropEditNoChangeRow" } } }, "summary": { optional: false, schema: { kind: "string" } }, "status": { optional: false, schema: { kind: "string" } }, "planId": { optional: false, schema: { kind: "union", variants: [{ kind: "string" }, { kind: "null" }] } }, "planFingerprint": { optional: false, schema: { kind: "union", variants: [{ kind: "string" }, { kind: "null" }] } }, "idempotencyKey": { optional: false, schema: { kind: "union", variants: [{ kind: "string" }, { kind: "null" }] } } }, flatten: [] },
   PropEditSkippedRow: { kind: "object", fields: { "filePath": { optional: false, schema: { kind: "string" } }, "fileName": { optional: false, schema: { kind: "string" } }, "reason": { optional: false, schema: { kind: "string" } } }, flatten: [] },
   PropEditTemplateRequest: { kind: "object", fields: { "files": { optional: false, schema: { kind: "array", item: { kind: "ref", name: "MediaFileRow" } } }, "templatePath": { optional: true, schema: { kind: "union", variants: [{ kind: "string" }, { kind: "null" }] } } }, flatten: [] },
