@@ -12,6 +12,18 @@ const defaultColumns: FileColumn[] = [fileColumns.codec, fileColumns.audio, file
 const toolbarButton = "rounded-md border border-border px-3 py-1.5 hover:bg-selected";
 const notice = "flex items-center gap-2 rounded-md border border-warning bg-input px-3 py-2 text-xs text-warning";
 const moveKeys = ["ArrowDown", "ArrowUp", "Home", "End"];
+const fileColumnWidthKey = "mkvo.web.fileColumnWidth";
+const minFileColumnWidth = 160;
+
+// Shared by every page's file table; none means the column fills the free space.
+function readFileColumnWidth() {
+  try {
+    const value = Number(localStorage.getItem(fileColumnWidthKey));
+    return value >= minFileColumnWidth ? value : null;
+  } catch {
+    return null;
+  }
+}
 
 export function FileSelectionTable({ title, files, templateFile, selection, columns = defaultColumns, label, warnDiffering = false, matchingAction = true, activePath, onActivate, unavailable, tintRows = false }: {
   title: string;
@@ -38,6 +50,19 @@ export function FileSelectionTable({ title, files, templateFile, selection, colu
   const detailsId = useId();
   const [sort, setSort] = useState<{ key: string; direction: SortDirection }>({ key: "file", direction: "asc" });
   const [expandedPath, setExpandedPath] = useState("");
+  const [fileWidth, setFileWidth] = useState(readFileColumnWidth);
+  const fileWidthStyle = fileWidth === null ? undefined : { minWidth: fileWidth, maxWidth: "none" };
+
+  function resizeFileColumn(next: number | null) {
+    const width = next === null ? null : Math.max(minFileColumnWidth, Math.round(next));
+    setFileWidth(width);
+    try {
+      if (width === null) localStorage.removeItem(fileColumnWidthKey);
+      else localStorage.setItem(fileColumnWidthKey, String(width));
+    } catch {
+      // The width lasts for this page only.
+    }
+  }
   const shiftOnLabel = useRef(false);
   const rowElements = useRef(new Map<string, HTMLTableRowElement>());
 
@@ -126,7 +151,9 @@ export function FileSelectionTable({ title, files, templateFile, selection, colu
           <thead className="sticky top-0 bg-card text-xs text-text">
             <tr>
               {[{ key: "file", label: "File" }, ...columns].map(({ key, label: heading }) => (
-                <SortableColumnHeader key={key} active={sort.key === key} direction={sort.direction} label={heading} onSort={() => setSort((current) => ({ key, direction: current.key === key && current.direction === "asc" ? "desc" : "asc" }))} />
+                <SortableColumnHeader key={key} active={sort.key === key} direction={sort.direction} label={heading} onSort={() => setSort((current) => ({ key, direction: current.key === key && current.direction === "asc" ? "desc" : "asc" }))} className={key === "file" ? "relative" : ""} style={key === "file" ? fileWidthStyle : undefined}>
+                  {key === "file" ? <ColumnResizer width={fileWidth} onChange={resizeFileColumn} /> : null}
+                </SortableColumnHeader>
               ))}
             </tr>
           </thead>
@@ -169,10 +196,10 @@ export function FileSelectionTable({ title, files, templateFile, selection, colu
                       tintRows && status === "Template" ? "text-template" : tintRows && status === "Warning" ? "text-warning" : "text-text"
                     ].join(" ")}
                   >
-                    <td className="border-b border-border px-3 py-2">
+                    <td className="border-b border-border px-3 py-2" style={fileWidthStyle}>
                       {onActivate ? (
                         // The name picks the row here, so only the checkbox selects.
-                        <div className="flex min-w-0 items-center gap-3">{checkbox}<FileName value={file.fileName} /></div>
+                        <div className="flex min-w-0 items-center gap-3">{checkbox}<FileName value={file.fileName} full /></div>
                       ) : (
                         <label
                           className="flex min-w-0 cursor-pointer select-none items-center gap-3"
@@ -181,7 +208,7 @@ export function FileSelectionTable({ title, files, templateFile, selection, colu
                           onClickCapture={(event) => { if (!(event.target instanceof HTMLInputElement)) shiftOnLabel.current = event.shiftKey; }}
                         >
                           {checkbox}
-                          <FileName value={file.fileName} />
+                          <FileName value={file.fileName} full />
                         </label>
                       )}
                     </td>
@@ -221,5 +248,39 @@ export function FileSelectionTable({ title, files, templateFile, selection, colu
         </table>
       </div>
     </>
+  );
+}
+
+/** Drag, or use the arrow keys, to widen the File column; double-click or Home gives it the free space again. */
+function ColumnResizer({ width, onChange }: { width: number | null; onChange: (width: number | null) => void }) {
+  const start = useRef({ x: 0, width: 0 });
+  return (
+    <span
+      role="separator"
+      aria-label="Resize File column"
+      aria-orientation="vertical"
+      aria-valuenow={width ?? undefined}
+      tabIndex={0}
+      onPointerDown={(event) => {
+        event.preventDefault();
+        const header = event.currentTarget.parentElement!.getBoundingClientRect();
+        start.current = { x: event.clientX, width: header.width };
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+      onPointerMove={(event) => {
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) onChange(start.current.width + event.clientX - start.current.x);
+      }}
+      onPointerUp={(event) => {
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+      }}
+      onDoubleClick={() => onChange(null)}
+      onKeyDown={(event) => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home") return;
+        event.preventDefault();
+        const current = width ?? event.currentTarget.parentElement!.getBoundingClientRect().width;
+        onChange(event.key === "Home" ? null : current + (event.key === "ArrowRight" ? 40 : -40));
+      }}
+      className="absolute inset-y-1 right-0 w-1.5 cursor-col-resize touch-none rounded bg-border hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+    />
   );
 }

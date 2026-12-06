@@ -52,6 +52,38 @@ function box(name: string) {
 }
 
 describe("FileSelectionTable", () => {
+  it("shows a long file name whole, leaving any cut to the column width", () => {
+    const long = "Batman v Superman Dawn of Justice (2016) [tmdbid-209112] - [WEBDL-1080p][AAC 5.1][x264 8bit]-TotsRucs.mkv";
+    render(<Harness initialFiles={[file(long)]} />);
+
+    expect(screen.getByText(long)).toBeInTheDocument();
+    expect(screen.queryByText(/…$/)).not.toBeInTheDocument();
+  });
+
+  it("widens the File column from the keyboard, remembers it, and Home gives the free space back", async () => {
+    const user = userEvent.setup();
+    localStorage.removeItem("mkvo.web.fileColumnWidth");
+    const { unmount } = render(<Harness />);
+    const handle = screen.getByRole("separator", { name: "Resize File column" });
+
+    handle.focus();
+    await user.keyboard("{ArrowRight}");
+    // jsdom lays nothing out, so the column starts from 0 and the minimum applies.
+    expect(handle).toHaveAttribute("aria-valuenow", "160");
+    await user.keyboard("{ArrowRight}");
+    expect(handle).toHaveAttribute("aria-valuenow", "200");
+    expect(localStorage.getItem("mkvo.web.fileColumnWidth")).toBe("200");
+    unmount();
+
+    render(<Harness />);
+    const again = screen.getByRole("separator", { name: "Resize File column" });
+    expect(again).toHaveAttribute("aria-valuenow", "200");
+    again.focus();
+    await user.keyboard("{Home}");
+    expect(again).not.toHaveAttribute("aria-valuenow");
+    expect(localStorage.getItem("mkvo.web.fileColumnWidth")).toBeNull();
+  });
+
   it("starts with the template and the files equal to it, and says how many differ", () => {
     render(<Harness />);
 
