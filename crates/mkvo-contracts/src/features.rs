@@ -842,6 +842,8 @@ pub struct MuxPreviewResponse {
     pub actions: Vec<MuxActionRow>,
     #[serde(default)]
     pub no_change_files: Vec<String>,
+    #[serde(default)]
+    pub blocked: Vec<MuxBlockedRow>,
     pub summary: String,
     pub status: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
