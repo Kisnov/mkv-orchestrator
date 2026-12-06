@@ -357,7 +357,6 @@ export function LibraryPage() {
   function selectSource(id: string) {
     activateSource(id);
     setSelectedTitleId("");
-    setCheckedTitleIds(new Set());
     setFilter("all");
     setSearchText("");
   }
@@ -365,6 +364,7 @@ export function LibraryPage() {
   function activateSource(id: string) {
     const cached = libraryViewCache.get(id);
     setSelectedSource(id);
+    setCheckedTitleIds(new Set());
     setAuditResult(cached?.auditResult ?? null);
     setArtworkGeneration(cached?.artworkGeneration ?? 0);
     setStatusText(cached?.statusText ?? "Loading this library automatically...");
@@ -552,7 +552,7 @@ export function LibraryPage() {
               {displayedTitles.map((title) => {
                 const serverPoster = Boolean(selectedServerId && title.catalogItem?.hasPoster && !credentialMessage);
                 const posterUrl = serverPoster ? libraryArtworkUrl({ serverId: selectedServerId!, itemId: title.catalogItem!.id }, artworkGeneration) : undefined;
-                return <LibraryPosterCard key={title.id} title={title} checked={checkedTitleIds.has(title.id)} selecting={checkedTitleIds.size > 0} onToggleChecked={toggleTitleChecked} serverId={selectedServerId} posterUrl={posterUrl} inlineServerPoster={serverPoster && posterUrl === undefined} artworkGeneration={artworkGeneration} onServerPosterError={reportServerPosterError} onOpen={setSelectedTitleId} onContextMenu={openPosterMenu} />;
+                return <LibraryPosterCard key={title.id} title={title} checked={checkedTitleIds.has(title.id)} selecting={checkedTitles.length > 0} onToggleChecked={toggleTitleChecked} serverId={selectedServerId} posterUrl={posterUrl} inlineServerPoster={serverPoster && posterUrl === undefined} artworkGeneration={artworkGeneration} onServerPosterError={reportServerPosterError} onOpen={setSelectedTitleId} onContextMenu={openPosterMenu} />;
               })}
             </div>
           ) : (
@@ -648,7 +648,7 @@ const LibraryPosterCard = memo(function LibraryPosterCard({ title, checked, sele
         </div>
         <div className="mt-2 px-0.5"><div className="truncate text-sm font-semibold text-text">{title.title}</div><div className="mt-0.5 truncate text-xs text-subtle">{title.catalogItem?.year ? `${title.catalogItem.year} · ` : ""}{title.seasons.length} season{title.seasons.length === 1 ? "" : "s"} · {title.fileCount} files</div></div>
       </button>
-      <input type="checkbox" checked={checked} onChange={() => onToggleChecked(title.id)} aria-label={`Select ${title.title}`} className={`absolute left-2.5 top-2.5 h-5 w-5 cursor-pointer rounded accent-[var(--color-accent)] shadow-[0_0_0_3px_rgba(0,0,0,0.6)] transition focus:opacity-100 group-hover/card:opacity-100 ${checked || selecting ? "opacity-100" : "opacity-0"}`} />
+      <input type="checkbox" checked={checked} onChange={() => onToggleChecked(title.id)} aria-label={`Select ${title.title}`} className={`absolute left-2.5 top-2.5 h-5 w-5 cursor-pointer rounded accent-[var(--color-accent)] shadow-[0_0_0_3px_rgba(0,0,0,0.6)] transition focus:opacity-100 group-hover/card:opacity-100 pointer-coarse:opacity-100 ${checked || selecting ? "opacity-100" : "opacity-0"}`} />
     </div>
   );
 });
