@@ -481,7 +481,11 @@ async fn get_library_local_artwork(
     Json(request): Json<LibraryLocalArtworkRequest>,
 ) -> Result<impl IntoResponse, HttpError> {
     Ok(Json(
-        state.runtime.get_library_local_artwork(request).await?,
+        state
+            .runtime
+            .get_library_local_artwork(request)
+            .await
+            .map_err(HttpError::expected_not_found)?,
     ))
 }
 

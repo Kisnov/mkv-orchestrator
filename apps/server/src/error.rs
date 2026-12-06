@@ -10,17 +10,34 @@ use tracing::{debug, error, warn};
 use crate::request_id::{CORRELATION_ID_HEADER, REQUEST_CORRELATION_ID};
 
 #[derive(Debug)]
-pub struct HttpError(pub RuntimeError);
+pub struct HttpError {
+    error: RuntimeError,
+    expected_miss: bool,
+}
 
 impl From<RuntimeError> for HttpError {
-    fn from(value: RuntimeError) -> Self {
-        Self(value)
+    fn from(error: RuntimeError) -> Self {
+        Self {
+            error,
+            expected_miss: false,
+        }
+    }
+}
+
+impl HttpError {
+    /// For a route whose 404 is a normal answer, such as a title with no local poster.
+    pub fn expected_not_found(error: RuntimeError) -> Self {
+        let expected_miss = error.code == ApiErrorCode::NotFound;
+        Self {
+            error,
+            expected_miss,
+        }
     }
 }
 
 impl IntoResponse for HttpError {
     fn into_response(self) -> Response {
-        let mut error = self.0;
+        let mut error = self.error;
         if let Ok(correlation_id) = REQUEST_CORRELATION_ID.try_with(Clone::clone)
             && let Ok(correlation_id) = correlation_id.parse()
         {
@@ -42,8 +59,7 @@ impl IntoResponse for HttpError {
                 message = %error.message,
                 "media server credential rejected"
             );
-        } else if error.code == ApiErrorCode::NotFound {
-            // An expected miss, such as a library title with no local poster.
+        } else if self.expected_miss {
             debug!(
                 correlation_id = %error.correlation_id,
                 message = %error.message,
@@ -135,7 +151,7 @@ mod tests {
         );
     }
 
-    fn warn_output(error: RuntimeError) -> String {
+    fn warn_output(error: HttpError) -> String {
         let buffer = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
         let writer = buffer.clone();
         let subscriber = tracing_subscriber::fmt()
@@ -143,7 +159,7 @@ mod tests {
             .with_writer(move || BufferWriter(writer.clone()))
             .finish();
         tracing::subscriber::with_default(subscriber, || {
-            let _ = HttpError(error).into_response();
+            let _ = error.into_response();
         });
         String::from_utf8(buffer.lock().unwrap().clone()).unwrap()
     }
@@ -162,10 +178,13 @@ mod tests {
     }
 
     #[test]
-    fn not_found_is_not_logged_as_a_warning() {
-        assert_eq!(warn_output(RuntimeError::not_found("no poster")), "");
+    fn only_an_expected_not_found_skips_the_warning() {
+        let not_found = || RuntimeError::not_found("no poster");
+        assert_eq!(warn_output(HttpError::expected_not_found(not_found())), "");
+        assert!(warn_output(not_found().into()).contains("runtime request rejected"));
         assert!(
-            warn_output(RuntimeError::invalid("bad request")).contains("runtime request rejected")
+            warn_output(HttpError::expected_not_found(RuntimeError::invalid("bad")))
+                .contains("runtime request rejected")
         );
     }
 }
