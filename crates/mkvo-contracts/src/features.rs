@@ -1040,6 +1040,8 @@ pub struct LibraryAuditRow {
     #[serde(default)]
     pub issue_file_paths: Vec<String>,
     #[serde(default)]
+    pub undetermined_file_paths: Vec<String>,
+    #[serde(default)]
     pub all_file_paths: Vec<String>,
 }
 
