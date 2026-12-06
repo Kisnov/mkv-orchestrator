@@ -963,6 +963,7 @@ pub struct PropEditSkippedRow {
 }
 
 pub type PropEditNoChangeRow = PropEditSkippedRow;
+pub type MuxBlockedRow = PropEditSkippedRow;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

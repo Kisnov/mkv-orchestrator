@@ -32,7 +32,7 @@ function Scan({ files }: { files: MediaFileRow[] }) {
 it("builds a batch request from the user-arranged template order", async () => {
   localStorage.clear(); sessionStorage.clear();
   const files = [file("01.mkv"), file("02.mkv")];
-  const buildMuxPreview = vi.fn((_request: MuxPreviewRequest) => Promise.resolve({ actions: [], noChangeFiles: [], summary: "ready", status: "ready", planId: null, planFingerprint: null, idempotencyKey: null }));
+  const buildMuxPreview = vi.fn((_request: MuxPreviewRequest) => Promise.resolve({ actions: [], noChangeFiles: [], blocked: [], summary: "ready", status: "ready", planId: null, planFingerprint: null, idempotencyKey: null }));
   const user = userEvent.setup();
   renderWithBackend(
     <MediaLibraryProvider><OperationJobProvider><Scan files={files}/><ReorderTracksPage/></OperationJobProvider></MediaLibraryProvider>,
@@ -191,7 +191,7 @@ function Reordered({ files }: { files: MediaFileRow[] }) {
 it("starts the order over when the template's tracks change under the same path", async () => {
   localStorage.clear(); sessionStorage.clear();
   const files = [file("01.mkv"), file("02.mkv")];
-  const buildMuxPreview = vi.fn<(request: MuxPreviewRequest) => Promise<MuxPreviewResponse>>(() => Promise.resolve({ actions: [], noChangeFiles: [], summary: "ready", status: "ready", planId: null, planFingerprint: null, idempotencyKey: null }));
+  const buildMuxPreview = vi.fn<(request: MuxPreviewRequest) => Promise<MuxPreviewResponse>>(() => Promise.resolve({ actions: [], noChangeFiles: [], blocked: [], summary: "ready", status: "ready", planId: null, planFingerprint: null, idempotencyKey: null }));
   const user = userEvent.setup();
   renderWithBackend(
     <MediaLibraryProvider><OperationJobProvider><Scan files={files}/><Reordered files={files}/><ReorderTracksPage/></OperationJobProvider></MediaLibraryProvider>,
@@ -213,7 +213,7 @@ it("asks before replacing the originals and sends nothing when cancelled", async
   localStorage.clear(); sessionStorage.clear();
   const files = [file("01.mkv"), file("02.mkv")];
   const actions = files.map((item, index) => ({ index, filePath: item.path, fileName: item.fileName, operation: "Remux", toolName: "mkvmerge", description: "Reorder tracks", command: "mkvmerge" }));
-  const buildMuxPreview = vi.fn((): Promise<MuxPreviewResponse> => Promise.resolve({ actions, noChangeFiles: [], summary: "ready", status: "ready", planId: "plan", planFingerprint: "print", idempotencyKey: "key" }));
+  const buildMuxPreview = vi.fn((): Promise<MuxPreviewResponse> => Promise.resolve({ actions, noChangeFiles: [], blocked: [], summary: "ready", status: "ready", planId: "plan", planFingerprint: "print", idempotencyKey: "key" }));
   const startMuxApply = vi.fn(() => Promise.reject(new Error("Test stops before tracking a job")));
   const user = userEvent.setup();
   renderWithBackend(

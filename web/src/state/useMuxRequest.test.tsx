@@ -12,7 +12,7 @@ import { buildMuxRequest, useMuxRequest } from "./useMuxRequest";
 
 const plan: MuxPreviewResponse = {
   actions: [{ filePath: "/media/01.mkv", fileName: "01.mkv", index: 0, operation: "Remux", toolName: "mkvmerge", description: "Remux", command: "mkvmerge" }],
-  noChangeFiles: [], summary: "1 file", status: "Ready to apply", planId: "plan", planFingerprint: "fingerprint", idempotencyKey: null
+  noChangeFiles: [], blocked: [], summary: "1 file", status: "Ready to apply", planId: "plan", planFingerprint: "fingerprint", idempotencyKey: null
 };
 
 function job(patch: Partial<OperationJobResponse>): OperationJobResponse {
@@ -63,6 +63,15 @@ describe("useMuxRequest", () => {
 
     expect(startMuxApply).not.toHaveBeenCalled();
     expect(result.current.status).toBe("Nothing to change.");
+  });
+
+  it("gives the reason instead of 'no changes' when the plan blocked the files", async () => {
+    const blocked = [{ filePath: "/media/01.mkv", fileName: "01.mkv", reason: "Subtitle extraction target already exists" }];
+    const { result } = setup({ buildMuxPreview: () => Promise.resolve({ ...plan, actions: [], blocked }), startMuxApply: vi.fn() });
+
+    await act(() => result.current.apply(request));
+
+    expect(result.current.status).toBe("1 file(s) can't be processed: Subtitle extraction target already exists");
   });
 
   it("holds the plan when confirmation is refused, and applies it when asked", async () => {

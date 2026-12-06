@@ -37,7 +37,7 @@ describe("MKV Operations file selection", () => {
     const user = userEvent.setup();
     const file = mediaFile("Episode 01.mkv");
     const buildMuxPreview = vi.fn((_request: MuxPreviewRequest) => Promise.resolve({
-      actions: [], noChangeFiles: [], summary: "Preview ready", status: "Preview ready",
+      actions: [], noChangeFiles: [], blocked: [], summary: "Preview ready", status: "Preview ready",
       planId: null, planFingerprint: null, idempotencyKey: null
     }));
     renderWithBackend(
@@ -74,7 +74,7 @@ describe("MKV Operations file selection", () => {
     const file = mediaFile("Episode 01.mkv");
     const buildMuxPreview = vi.fn((_request: MuxPreviewRequest) => Promise.resolve({
       actions: [],
-      noChangeFiles: [],
+      noChangeFiles: [], blocked: [],
       summary: "Preview ready",
       status: "Preview ready",
       planId: null,
@@ -328,7 +328,7 @@ it("builds a fresh plan and applies without a manual preview", async () => {
   const file = mediaFile("Episode 01.mkv");
   const buildMuxPreview = vi.fn(() => Promise.resolve({
     actions: [{ filePath: file.path, fileName: file.fileName, index: 0, operation: "Remux", toolName: "mkvmerge", description: "Remux", command: "mkvmerge" }],
-    noChangeFiles: [], summary: "Ready", status: "Ready", planId: "fresh-plan", planFingerprint: "fresh-fingerprint", idempotencyKey: "fresh-key"
+    noChangeFiles: [], blocked: [], summary: "Ready", status: "Ready", planId: "fresh-plan", planFingerprint: "fresh-fingerprint", idempotencyKey: "fresh-key"
   }));
   const startMuxApply = vi.fn(() => Promise.reject(new Error("Test stops before tracking a job")));
   renderWithBackend(<MediaLibraryProvider><MuxRemuxPage /></MediaLibraryProvider>, {
@@ -386,7 +386,7 @@ it("asks to delete MP4s only while conversion is on", async () => {
   const mp4 = { ...mediaFile("Movie.mp4"), extension: ".mp4", reader: "ffprobe" };
   const files = [mkv, mp4];
   const scan = { updatedUtc: "2026-11-13T10:00:00Z", files, selectedPaths: files.map((file) => file.path), summary: { total: 2, mkv: 1, mp4: 1, failed: 0, cached: 0 } };
-  const buildMuxPreview = vi.fn<(request: MuxPreviewRequest) => Promise<MuxPreviewResponse>>(() => Promise.resolve({ actions: [], noChangeFiles: [], summary: "", status: "Preview ready", planId: null, planFingerprint: null, idempotencyKey: null }));
+  const buildMuxPreview = vi.fn<(request: MuxPreviewRequest) => Promise<MuxPreviewResponse>>(() => Promise.resolve({ actions: [], noChangeFiles: [], blocked: [], summary: "", status: "Preview ready", planId: null, planFingerprint: null, idempotencyKey: null }));
   renderWithBackend(<MediaLibraryProvider><MuxRemuxPage workflow="convert" /></MediaLibraryProvider>, {
     getCurrentScanFiles: () => Promise.resolve(scan),
     getWebSettings: () => Promise.resolve({ mkvMergeDefaultAudioLanguages: "eng", mkvMergeDefaultSubtitleLanguages: "eng" } as WebSettings),
