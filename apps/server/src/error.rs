@@ -42,6 +42,13 @@ impl IntoResponse for HttpError {
                 message = %error.message,
                 "media server credential rejected"
             );
+        } else if error.code == ApiErrorCode::NotFound {
+            // An expected miss, such as a library title with no local poster.
+            debug!(
+                correlation_id = %error.correlation_id,
+                message = %error.message,
+                "runtime request found nothing"
+            );
         } else {
             warn!(
                 correlation_id = %error.correlation_id,
@@ -125,6 +132,40 @@ mod tests {
         assert_eq!(
             status_for_code(ApiErrorCode::Internal),
             StatusCode::INTERNAL_SERVER_ERROR
+        );
+    }
+
+    fn warn_output(error: RuntimeError) -> String {
+        let buffer = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
+        let writer = buffer.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::WARN)
+            .with_writer(move || BufferWriter(writer.clone()))
+            .finish();
+        tracing::subscriber::with_default(subscriber, || {
+            let _ = HttpError(error).into_response();
+        });
+        String::from_utf8(buffer.lock().unwrap().clone()).unwrap()
+    }
+
+    struct BufferWriter(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl std::io::Write for BufferWriter {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn not_found_is_not_logged_as_a_warning() {
+        assert_eq!(warn_output(RuntimeError::not_found("no poster")), "");
+        assert!(
+            warn_output(RuntimeError::invalid("bad request")).contains("runtime request rejected")
         );
     }
 }
