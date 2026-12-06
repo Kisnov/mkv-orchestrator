@@ -299,7 +299,7 @@ export function LibraryPage() {
       startLibraryBuild(false, missing);
     })();
     return () => { canceled = true; };
-  }, [sourceOptions, webSettings.data?.ignoredScanFolderNames, queryClient]);
+  }, [sourceOptions, webSettings.data?.ignoredScanFolderNames, webSettings.data?.ignoredScanFileSuffixes, queryClient]);
 
   const titles = useMemo(
     () => buildLibraryTitles(auditResult?.items ?? [], catalog.data?.items ?? []),
@@ -815,7 +815,7 @@ const librarySnapshotStoreName = "snapshots";
 
 function librarySnapshotSignature(source: LibrarySourceOption, settings: WebSettings | undefined) {
   const paths = source.paths.map(normalizePath).sort();
-  const ignored = [...(settings?.ignoredScanFolderNames ?? [])].map((value) => value.trim().toLocaleLowerCase()).filter(Boolean).sort();
+  const ignored = [...(settings?.ignoredScanFolderNames ?? []), ...(settings?.ignoredScanFileSuffixes ?? [])].map((value) => value.trim().toLocaleLowerCase()).filter(Boolean).sort();
   return JSON.stringify({ id: source.id, paths, ignored });
 }
 

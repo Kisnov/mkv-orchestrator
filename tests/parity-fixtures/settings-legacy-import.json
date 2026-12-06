@@ -151,6 +151,15 @@
               "Extras",
               "Samples"
             ],
+            "ignoredFileSuffixes": [
+              "-behindthescenes",
+              "-deleted",
+              "-extra",
+              "-featurette",
+              "-interview",
+              "-sample",
+              "-trailer"
+            ],
             "supportedExtensions": [
               "m4v",
               "mka",

@@ -267,6 +267,8 @@ async fn refresh(
     let request = MediaEnumerationRequest {
         roots: vec![path.to_path_buf()],
         ignored_folder_names: ignored.iter().map(|value| value.to_lowercase()).collect(),
+        // The watcher only keeps the probe cache warm; scans apply the ignored endings.
+        ignored_file_suffixes: BTreeSet::new(),
         supported_extensions: supported_extensions(),
     };
     let fingerprints = match dependencies
@@ -336,6 +338,8 @@ async fn reconcile_roots(
     let request = MediaEnumerationRequest {
         roots: roots.to_vec(),
         ignored_folder_names: ignored.iter().map(|value| value.to_lowercase()).collect(),
+        // The watcher only keeps the probe cache warm; scans apply the ignored endings.
+        ignored_file_suffixes: BTreeSet::new(),
         supported_extensions: supported_extensions(),
     };
     let fingerprints = match dependencies

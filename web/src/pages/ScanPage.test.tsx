@@ -48,6 +48,7 @@ function settings(overrides: Partial<WebSettings> = {}): WebSettings {
     defaultRootName: "Home",
     libraryRoots: [],
     ignoredScanFolderNames: [],
+    ignoredScanFileSuffixes: [],
     useQuickHashOnUnreliableTimestamps: false,
     renamePreviewCompactView: false,
     maxScanWorkers: 4,

@@ -206,14 +206,14 @@ impl MkvoRuntime {
     }
 
     pub async fn start_scan(&self, mut request: ScanRequest) -> RuntimeResult<ScanJobResponse> {
-        if request.max_workers.is_none() {
-            request.max_workers = Some(
-                self.settings_service()
-                    .load_settings()
-                    .await?
-                    .workers
-                    .max_scan_workers,
-            );
+        if request.max_workers.is_none() || request.ignored_file_suffixes.is_none() {
+            let settings = self.settings_service().load_settings().await?;
+            request
+                .max_workers
+                .get_or_insert(settings.workers.max_scan_workers);
+            request
+                .ignored_file_suffixes
+                .get_or_insert_with(|| settings.scan.ignored_file_suffixes.into_iter().collect());
         }
         if request.all_sources().is_empty() {
             let (default_root, library_roots) = self.scan_locations().await;

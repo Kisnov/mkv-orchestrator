@@ -60,10 +60,18 @@ impl MediaCatalog for LocalMediaCatalog {
     ) -> Result<Vec<FileFingerprint>, PortError> {
         let roots = self.authorize(request)?;
         let ignored = request.ignored_folder_names.clone();
+        let suffixes = request.ignored_file_suffixes.clone();
         let extensions = request.supported_extensions.clone();
         let quick_hash = self.quick_hash;
         tokio::task::spawn_blocking(move || {
-            enumerate_files(&roots, &ignored, &extensions, quick_hash, &cancel)
+            enumerate_files(
+                &roots,
+                &ignored,
+                &suffixes,
+                &extensions,
+                quick_hash,
+                &cancel,
+            )
         })
         .await
         .map_err(|error| PortError::Other(format!("media enumeration task failed: {error}")))?
@@ -77,12 +85,14 @@ impl MediaCatalog for LocalMediaCatalog {
     ) -> Result<(), PortError> {
         let roots = self.authorize(request)?;
         let ignored = request.ignored_folder_names.clone();
+        let suffixes = request.ignored_file_suffixes.clone();
         let extensions = request.supported_extensions.clone();
         let quick_hash = self.quick_hash;
         tokio::task::spawn_blocking(move || {
             walk_media(
                 &roots,
                 &ignored,
+                &suffixes,
                 &extensions,
                 quick_hash,
                 || cancel.is_cancelled() || entries.is_closed(),
@@ -99,6 +109,7 @@ impl MediaCatalog for LocalMediaCatalog {
 fn enumerate_files(
     roots: &[PathBuf],
     ignored: &BTreeSet<String>,
+    suffixes: &BTreeSet<String>,
     extensions: &BTreeSet<String>,
     quick_hash: bool,
     cancel: &CancellationToken,
@@ -106,15 +117,23 @@ fn enumerate_files(
     let mut files = Vec::new();
     let mut failure = None;
     let canceled = || cancel.is_cancelled();
-    walk_media(roots, ignored, extensions, quick_hash, canceled, |entry| {
-        match entry {
-            EnumeratedMedia::File(file) => files.push(file),
-            EnumeratedMedia::Skipped { path, reason } => {
-                failure = Some(format!("could not read `{}`: {reason}", path.display()));
+    walk_media(
+        roots,
+        ignored,
+        suffixes,
+        extensions,
+        quick_hash,
+        canceled,
+        |entry| {
+            match entry {
+                EnumeratedMedia::File(file) => files.push(file),
+                EnumeratedMedia::Skipped { path, reason } => {
+                    failure = Some(format!("could not read `{}`: {reason}", path.display()));
+                }
             }
-        }
-        failure.is_none()
-    })?;
+            failure.is_none()
+        },
+    )?;
     if let Some(failure) = failure {
         return Err(PortError::Other(failure));
     }
@@ -126,6 +145,7 @@ fn enumerate_files(
 fn walk_media(
     roots: &[PathBuf],
     ignored: &BTreeSet<String>,
+    suffixes: &BTreeSet<String>,
     extensions: &BTreeSet<String>,
     quick_hash: bool,
     canceled: impl Fn() -> bool,
@@ -139,6 +159,7 @@ fn walk_media(
         .iter()
         .map(|value| value.trim_start_matches('.').to_ascii_lowercase())
         .collect();
+    let suffixes: Vec<_> = suffixes.iter().map(|value| value.to_lowercase()).collect();
     // Roots may overlap.
     let mut seen = HashSet::new();
     for root in roots {
@@ -153,6 +174,7 @@ fn walk_media(
             let entry = match entry {
                 Ok(entry)
                     if !is_media_file(&entry, &extensions)
+                        || has_ignored_suffix(&entry, &suffixes)
                         || !seen.insert(entry.path().to_path_buf()) =>
                 {
                     continue;
@@ -187,6 +209,17 @@ fn is_media_file(entry: &DirEntry, extensions: &BTreeSet<String>) -> bool {
         .unwrap_or_default()
         .to_ascii_lowercase();
     entry.file_type().is_file() && extensions.contains(&extension)
+}
+
+fn has_ignored_suffix(entry: &DirEntry, suffixes: &[String]) -> bool {
+    let stem = entry
+        .path()
+        .file_stem()
+        .map(|value| value.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    suffixes
+        .iter()
+        .any(|suffix| stem.ends_with(suffix.as_str()))
 }
 
 fn is_ignored_directory(entry: &DirEntry, ignored: &BTreeSet<String>) -> bool {
@@ -706,6 +739,7 @@ mod tests {
         walk_media(
             roots,
             &BTreeSet::new(),
+            &BTreeSet::new(),
             &BTreeSet::from(["mkv".to_owned()]),
             false,
             || false,
@@ -776,6 +810,7 @@ mod tests {
         let listed = enumerate_files(
             &roots,
             &BTreeSet::new(),
+            &BTreeSet::new(),
             &BTreeSet::from(["mkv".to_owned()]),
             false,
             &CancellationToken::new(),
@@ -826,6 +861,7 @@ mod tests {
         let request = MediaEnumerationRequest {
             roots: vec![tree.clone()],
             ignored_folder_names: BTreeSet::new(),
+            ignored_file_suffixes: BTreeSet::new(),
             supported_extensions: BTreeSet::from(["mkv".to_owned()]),
         };
         let (entries, receiver) = mpsc::unbounded_channel();
@@ -836,6 +872,40 @@ mod tests {
             .await;
         let _ = std::fs::remove_dir_all(&tree);
         assert!(matches!(walked, Err(PortError::Canceled)), "{walked:?}");
+    }
+
+    #[test]
+    fn files_with_an_ignored_ending_are_left_out() {
+        let tree = temp_tree("suffix");
+        for name in [
+            "Movie (2024).mkv",
+            "Movie (2024)-Trailer.mkv",
+            "Movie (2024)-sample.mkv",
+        ] {
+            std::fs::write(tree.join(name), b"media").expect("file");
+        }
+
+        let listed = enumerate_files(
+            std::slice::from_ref(&tree),
+            &BTreeSet::new(),
+            &BTreeSet::from(["-trailer".to_owned(), "-sample".to_owned()]),
+            &BTreeSet::from(["mkv".to_owned()]),
+            false,
+            &CancellationToken::new(),
+        );
+        let _ = std::fs::remove_dir_all(&tree);
+        let names: Vec<_> = listed
+            .expect("listed")
+            .iter()
+            .map(|file| {
+                file.path
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        assert_eq!(names, ["Movie (2024).mkv"]);
     }
 
     #[test]

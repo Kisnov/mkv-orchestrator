@@ -10,7 +10,7 @@ function settings(overrides: Partial<WebSettings> = {}): WebSettings {
     mkvMergeDefaultSubtitleLanguages: "eng", mkvToolNixDirectory: null, ffmpegDirectory: null,
     defaultRoot: "/media", defaultRootName: "Home",
     libraryRoots: [{ name: "Anime shortcut", path: "/media/anime" }],
-    ignoredScanFolderNames: [], useQuickHashOnUnreliableTimestamps: false, renamePreviewCompactView: false,
+    ignoredScanFolderNames: [], ignoredScanFileSuffixes: [], useQuickHashOnUnreliableTimestamps: false, renamePreviewCompactView: false,
     maxScanWorkers: 4, maxEditWorkers: 2, maxRemuxWorkers: 1, watchFolders: ["/media/watch"],
     enableLiveWatchFolderMonitoring: false, watchDebounceMillis: 750, watchReconciliationIntervalMinutes: 30,
     watchForcePolling: false, selectedThemeName: "Dark", customThemes: [], mediaServerPathMappings: [], subtitleFonts: [],
