@@ -77,6 +77,11 @@ impl MkvoRuntime {
                     .iter()
                     .map(|path| display_path(path))
                     .collect(),
+                undetermined_file_paths: group
+                    .undetermined_file_paths
+                    .iter()
+                    .map(|path| display_path(path))
+                    .collect(),
                 all_file_paths: group
                     .all_file_paths
                     .iter()
