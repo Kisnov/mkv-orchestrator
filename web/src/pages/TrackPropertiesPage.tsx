@@ -18,7 +18,7 @@ import { describeTrackTargets } from "../lib/templateMatch";
 import { useFileSelection } from "../state/useFileSelection";
 import { useMediaLibrary } from "../state/MediaLibraryContext";
 import { usePropEditTemplate } from "../state/propEditTemplate";
-import { useOperationRun } from "../state/useOperationRun";
+import { blockedFilesText, useOperationRun } from "../state/useOperationRun";
 
 type TitleMode = "keep" | "remove" | "file" | "episode_title" | "custom";
 type TrackType = "audio" | "subtitle";
@@ -94,6 +94,7 @@ export function TrackPropertiesPage() {
     resultOf: (job) => job.propEditResult,
     startedText: (total) => `Applying ${total} track property edit(s)...`,
     noChangesText: "No changes are needed for the selected files.",
+    blockedText: (plan) => blockedFilesText(plan.skipped),
     cancelingText: "Canceling property edit job...",
     reusePreview: true
   });

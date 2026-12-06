@@ -1,5 +1,5 @@
 use mkvo_contracts::{
-    PropEditActionRow, PropEditNoChangeRow, PropEditSkippedRow, RenameApplyResponse,
+    MuxBlockedRow, PropEditActionRow, PropEditNoChangeRow, PropEditSkippedRow, RenameApplyResponse,
     RenamePreviewRow, RenameScopeRow,
 };
 use mkvo_domain::{
@@ -158,22 +158,30 @@ pub(super) fn mux_preview_response(plan: &RemuxPlan) -> MuxPreviewResponse {
             command: redacted_remux_command(item),
         })
         .collect::<Vec<_>>();
-    let no_change_files = plan
-        .payload
-        .items
-        .iter()
-        .filter(|item| !item.can_apply())
-        .map(|item| item.source.to_string_lossy().into_owned())
-        .collect::<Vec<_>>();
+    let mut no_change_files = Vec::new();
+    let mut blocked = Vec::new();
+    for item in plan.payload.items.iter().filter(|item| !item.can_apply()) {
+        let file_path = item.source.to_string_lossy().into_owned();
+        match item.conflicts.iter().find(|conflict| conflict.blocking) {
+            Some(conflict) => blocked.push(MuxBlockedRow {
+                file_path,
+                file_name: file_name(&item.source),
+                reason: conflict.message.clone(),
+            }),
+            None => no_change_files.push(file_path),
+        }
+    }
     MuxPreviewResponse {
         summary: format!(
-            "{} action(s), {} skipped/no-change file(s)",
+            "{} action(s), {} blocked, {} no-change file(s)",
             actions.len(),
+            blocked.len(),
             no_change_files.len()
         ),
         status: "Mux/remux preview ready".to_owned(),
         actions,
         no_change_files,
+        blocked,
         plan_id: Some(plan.metadata.id),
         plan_fingerprint: Some(plan.metadata.fingerprint.clone()),
         idempotency_key: Some(plan.metadata.idempotency_key.clone()),
@@ -330,6 +338,80 @@ mod tests {
         )
         .expect("valid rename plan");
         (plan, target)
+    }
+
+    fn remux_item(name: &str, conflict: mkvo_domain::PlanConflict) -> mkvo_domain::RemuxPlanItem {
+        let source = PathBuf::from("media").join(name);
+        mkvo_domain::RemuxPlanItem {
+            source: source.clone(),
+            source_fingerprint: FileFingerprint {
+                path: source.clone(),
+                size_bytes: 1,
+                modified_at: Utc::now(),
+                quick_hash: None,
+            },
+            temporary_output: source.with_extension("tmp"),
+            final_output: source,
+            mode: mkvo_domain::RemuxMode::ExtractSubtitles,
+            selected_track_ids: Vec::new(),
+            track_order_ids: Vec::new(),
+            subtitle_transforms: Vec::new(),
+            mux_track_order: Vec::new(),
+            external_subtitles: Vec::new(),
+            extract_tracks: Vec::new(),
+            preserve_chapters: true,
+            preserve_attachments: true,
+            delete_source_after_success: false,
+            delete_external_subtitles_after_success: false,
+            conflicts: vec![conflict],
+        }
+    }
+
+    #[test]
+    fn mux_preview_keeps_blocked_files_apart_from_no_change_files() {
+        let created_at = Utc::now();
+        let payload = mkvo_domain::RemuxPlanPayload {
+            mode: mkvo_domain::RemuxMode::ExtractSubtitles,
+            items: vec![
+                remux_item(
+                    "blocked.mkv",
+                    mkvo_domain::PlanConflict::blocking(
+                        mkvo_domain::PlanConflictKind::ExistingTarget,
+                        "Subtitle extraction target already exists",
+                        None,
+                    ),
+                ),
+                remux_item(
+                    "unchanged.mkv",
+                    mkvo_domain::PlanConflict::informational(
+                        mkvo_domain::PlanConflictKind::NoChange,
+                        "Nothing to do",
+                        None,
+                    ),
+                ),
+            ],
+        };
+        let plan = OperationPlan::new(
+            OperationKind::Remux,
+            &"request",
+            payload,
+            PlanContext::empty("settings"),
+            created_at,
+            created_at + Duration::minutes(15),
+            IdempotencyKey::generate(),
+        )
+        .expect("valid remux plan");
+
+        let response = super::mux_preview_response(&plan);
+
+        assert_eq!(response.blocked.len(), 1);
+        assert_eq!(response.blocked[0].file_name, "blocked.mkv");
+        assert_eq!(
+            response.blocked[0].reason,
+            "Subtitle extraction target already exists"
+        );
+        assert_eq!(response.no_change_files.len(), 1);
+        assert!(response.no_change_files[0].ends_with("unchanged.mkv"));
     }
 
     /// On Windows the two spellings are one path, but the row is still a rename.
