@@ -65,6 +65,7 @@ export function LibraryPage() {
   const webSettings = useQuery({ queryKey: ["web-settings"], queryFn: getWebSettings });
   const [auditResult, setAuditResult] = useState<LibraryAuditResponse | null>(null);
   const [selectedTitleId, setSelectedTitleId] = useState("");
+  const [checkedTitleIds, setCheckedTitleIds] = useState<ReadonlySet<string>>(new Set());
   const [selectedSource, setSelectedSource] = useState("");
   const [scanJobId, setScanJobId] = useState<string | null>(null);
   const [pendingOverviewScanId, setPendingOverviewScanId] = useState<string | null>(null);
@@ -321,9 +322,18 @@ export function LibraryPage() {
     });
   }, [filter, searchText, titles]);
   const selectedTitle = titles.find((title) => title.id === selectedTitleId) ?? null;
+  const checkedTitles = titles.filter((title) => checkedTitleIds.has(title.id));
   const selectedServerId = selectedSourceOption?.serverId;
   const credentialMessage = (isCredentialError(catalog.error) ? catalog.error.message : undefined)
     ?? (selectedServerId ? rejectedPosterServers[selectedServerId] : undefined);
+
+  const toggleTitleChecked = useCallback((titleId: string) => {
+    setCheckedTitleIds((current) => {
+      const next = new Set(current);
+      if (!next.delete(titleId)) next.add(titleId);
+      return next;
+    });
+  }, []);
 
   const openPosterMenu = useCallback((event: React.MouseEvent<HTMLButtonElement>, titleId: string) => {
     event.preventDefault();
@@ -361,6 +371,7 @@ export function LibraryPage() {
   function activateSource(id: string) {
     const cached = libraryViewCache.get(id);
     setSelectedSource(id);
+    setCheckedTitleIds(new Set());
     setAuditResult(cached?.auditResult ?? null);
     setArtworkGeneration(cached?.artworkGeneration ?? 0);
     setStatusText(cached?.statusText ?? "Loading this library automatically...");
@@ -407,25 +418,27 @@ export function LibraryPage() {
     });
   }
 
-  async function handoffToScan(title: LibraryTitle, mode: "mismatch" | "all") {
+  async function handoffToScan(titles: LibraryTitle[], mode: "mismatch" | "all") {
     if (handoffRunning.current) return;
     handoffRunning.current = true;
     try {
-      await sendToScan(title, mode);
+      await sendToScan(titles, mode);
     } finally {
       handoffRunning.current = false;
     }
   }
 
-  async function sendToScan(title: LibraryTitle, mode: "mismatch" | "all") {
+  async function sendToScan(titles: LibraryTitle[], mode: "mismatch" | "all") {
+    const seasons = titles.flatMap((title) => title.seasons);
     const paths = mode === "all"
-      ? title.allFilePaths
-      : uniquePaths(title.seasons.flatMap((season) => season.hasIssues ? [season.templateFilePath, ...season.issueFilePaths] : []));
+      ? uniquePaths(titles.flatMap((title) => title.allFilePaths))
+      : uniquePaths(seasons.flatMap((season) => season.hasIssues ? [season.templateFilePath, ...season.issueFilePaths] : []));
+    const name = titles.length === 1 ? titles[0].title : `${titles.length} titles`;
     const wanted = new Set(paths.map(normalizePath));
     const fail = (message: string) => {
       if (mounted.current) setHandoff({ sending: false, message });
     };
-    setHandoff({ sending: true, message: `Sending ${title.title} to Scan...` });
+    setHandoff({ sending: true, message: `Sending ${name} to Scan...` });
     try {
       // The backend reads these files from its probe cache and holds them as the working set.
       await setFileSelection(paths, true);
@@ -446,11 +459,11 @@ export function LibraryPage() {
     const selectedFiles = scan.files.filter((file) => wanted.has(normalizePath(file.path)));
     if (selectedFiles.length === 0) {
       // The backend kept its working set, so Scan is untouched.
-      fail("None of this title's files could be read, so the scanned files were left as they were.");
+      fail(`None of ${titles.length === 1 ? "this title's" : "these titles'"} files could be read, so the scanned files were left as they were.`);
       return;
     }
-    const templatePath = title.seasons.find((season) => season.hasIssues)?.templateFilePath
-      || title.seasons[0]?.templateFilePath
+    const templatePath = seasons.find((season) => season.hasIssues)?.templateFilePath
+      || seasons[0]?.templateFilePath
       || selectedFiles[0].path;
     selectedFiles.sort((left, right) => {
       if (normalizePath(left.path) === normalizePath(templatePath)) return -1;
@@ -464,7 +477,7 @@ export function LibraryPage() {
     const selectedPaths = selectedFiles.map((file) => file.path);
     queryClient.setQueryData(["current-scan-files"], scan);
     try {
-      window.sessionStorage.setItem("mkvo.web.scanSources", JSON.stringify(titleSourcePaths(title)));
+      window.sessionStorage.setItem("mkvo.web.scanSources", JSON.stringify(uniquePaths(titles.flatMap(titleSourcePaths))));
     } catch {
       // The in-memory working view remains authoritative for this tab.
     }
@@ -525,6 +538,15 @@ export function LibraryPage() {
           </div>
           <div className={`truncate text-xs ${isBusy ? "text-accent" : "text-subtle"}`} title={statusText}>{statusText}</div>
         </div>
+        {checkedTitles.length ? (
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-selected px-5 py-2 text-sm">
+            <span className="font-semibold">{checkedTitles.length} selected</span>
+            <button type="button" onClick={() => setCheckedTitleIds(new Set(displayedTitles.map((title) => title.id)))} className="h-8 rounded-md border border-border bg-button px-3 text-xs font-semibold text-muted hover:text-text">Select all shown</button>
+            <button type="button" onClick={() => setCheckedTitleIds(new Set())} className="h-8 rounded-md border border-border bg-button px-3 text-xs font-semibold text-muted hover:text-text">Clear</button>
+            {handoff.message && !selectedTitle ? <span role="status" className={`text-xs ${handoff.sending ? "text-accent" : "text-warning"}`}>{handoff.message}</span> : null}
+            <button type="button" onClick={() => void handoffToScan(checkedTitles, "all")} disabled={handoff.sending} className="ml-auto h-8 rounded-md bg-accent px-3 text-xs font-semibold text-window disabled:bg-button disabled:text-disabled">Send all files to Scan</button>
+          </div>
+        ) : null}
         {credentialMessage ? (
           <div role="alert" className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-warning/10 px-5 py-2 text-xs text-warning">
             <span className="min-w-0">{credentialMessage} Media-server posters are paused.</span>
@@ -540,7 +562,7 @@ export function LibraryPage() {
               {displayedTitles.map((title) => {
                 const serverPoster = Boolean(selectedServerId && title.catalogItem?.hasPoster && !credentialMessage);
                 const posterUrl = serverPoster ? libraryArtworkUrl({ serverId: selectedServerId!, itemId: title.catalogItem!.id }, artworkGeneration) : undefined;
-                return <LibraryPosterCard key={title.id} title={title} serverId={selectedServerId} posterUrl={posterUrl} inlineServerPoster={serverPoster && posterUrl === undefined} artworkGeneration={artworkGeneration} onServerPosterError={reportServerPosterError} onOpen={setSelectedTitleId} onContextMenu={openPosterMenu} />;
+                return <LibraryPosterCard key={title.id} title={title} checked={checkedTitleIds.has(title.id)} selecting={checkedTitles.length > 0} onToggleChecked={toggleTitleChecked} serverId={selectedServerId} posterUrl={posterUrl} inlineServerPoster={serverPoster && posterUrl === undefined} artworkGeneration={artworkGeneration} onServerPosterError={reportServerPosterError} onOpen={setSelectedTitleId} onContextMenu={openPosterMenu} />;
               })}
             </div>
           ) : (
@@ -554,7 +576,7 @@ export function LibraryPage() {
       {selectedTitle ? <LibraryTitleDialog title={selectedTitle} serverId={selectedSourceOption?.serverId} sending={handoff.sending} handoffMessage={handoff.message} onClose={() => {
         setSelectedTitleId("");
         if (!handoff.sending) setHandoff({ sending: false, message: "" });
-      }} onSendMismatches={() => void handoffToScan(selectedTitle, "mismatch")} onSendAll={() => void handoffToScan(selectedTitle, "all")} onRebuild={() => rebuildTitle(selectedTitle)} /> : null}
+      }} onSendMismatches={() => void handoffToScan([selectedTitle], "mismatch")} onSendAll={() => void handoffToScan([selectedTitle], "all")} onRebuild={() => rebuildTitle(selectedTitle)} /> : null}
       {contextMenu ? <LibraryPosterContextMenu x={contextMenu.x} y={contextMenu.y} title={titles.find((title) => title.id === contextMenu.titleId) ?? null} disabled={isBusy} onRebuild={rebuildTitle} /> : null}
     </div>
   );
@@ -581,6 +603,10 @@ function useSeenOnScreen<T extends Element>() {
 
 type PosterCardProps = {
   title: LibraryTitle;
+  checked: boolean;
+  /** Some title is checked, so every checkbox stays visible. */
+  selecting: boolean;
+  onToggleChecked: (titleId: string) => void;
   serverId?: string;
   /** The media-server poster as an image URL (web). */
   posterUrl?: string;
@@ -594,7 +620,7 @@ type PosterCardProps = {
 
 // Memoised so progress text and filter typing do not repaint every card; off-screen
 // cards skip rendering, and the padding keeps the hover lift and ring inside their paint box.
-const LibraryPosterCard = memo(function LibraryPosterCard({ title, serverId, posterUrl, inlineServerPoster, artworkGeneration, onOpen, onContextMenu, onServerPosterError }: PosterCardProps) {
+const LibraryPosterCard = memo(function LibraryPosterCard({ title, checked, selecting, onToggleChecked, serverId, posterUrl, inlineServerPoster, artworkGeneration, onOpen, onContextMenu, onServerPosterError }: PosterCardProps) {
   const [card, seen] = useSeenOnScreen<HTMLButtonElement>();
   const [posterFailed, setPosterFailed] = useState(false);
   const serverPoster = posterUrl && !posterFailed ? posterUrl : "";
@@ -622,16 +648,19 @@ const LibraryPosterCard = memo(function LibraryPosterCard({ title, serverId, pos
     }
     : undefined;
   return (
-    <button ref={card} type="button" onClick={() => onOpen(title.id)} onContextMenu={(event) => onContextMenu(event, title.id)} className="group -m-1 min-w-0 select-none p-1 text-left [contain-intrinsic-size:auto_9.875rem_auto_18.5rem] [content-visibility:auto]" title={title.title} aria-label={`Open ${title.title} library details`}>
-      <div className="relative aspect-[2/3] overflow-hidden rounded-xl bg-[#64748B] ring-1 ring-border transition duration-150 group-hover:-translate-y-1 group-hover:ring-2 group-hover:ring-accent group-focus-visible:ring-2 group-focus-visible:ring-accent">
-        {imageUrl ? <img src={imageUrl} alt={`${title.title} poster`} loading="lazy" onError={onImageError} className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center bg-[#64748B] px-4 text-center text-xs font-bold uppercase tracking-wider text-white"><div><Film size={34} className="mx-auto mb-3 opacity-80" />No poster found</div></div>}
-        <div className="absolute inset-x-0 bottom-0 flex flex-wrap gap-1 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-2 pb-2 pt-10">
-          <span className={`inline-flex rounded-md px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-wide ${title.hasIssues ? "bg-warning/20 text-warning" : "bg-success/20 text-success"}`}>{title.hasIssues ? `Mismatch · ${title.mismatchFileCount}` : "Match"}</span>
-          {title.undeterminedFilePaths.length ? <span className="inline-flex rounded-md bg-accent/20 px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-accent" title="Files with an audio or subtitle track of undetermined language">Und · {title.undeterminedFilePaths.length}</span> : null}
+    <div className="group/card relative min-w-0">
+      <button ref={card} type="button" onClick={() => onOpen(title.id)} onContextMenu={(event) => onContextMenu(event, title.id)} className="group -m-1 min-w-0 select-none p-1 text-left [contain-intrinsic-size:auto_9.875rem_auto_18.5rem] [content-visibility:auto]" title={title.title} aria-label={`Open ${title.title} library details`}>
+        <div className={`relative aspect-[2/3] overflow-hidden rounded-xl bg-[#64748B] ${checked ? "ring-2 ring-accent" : "ring-1 ring-border"} transition duration-150 group-hover:-translate-y-1 group-hover:ring-2 group-hover:ring-accent group-focus-visible:ring-2 group-focus-visible:ring-accent`}>
+          {imageUrl ? <img src={imageUrl} alt={`${title.title} poster`} loading="lazy" onError={onImageError} className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center bg-[#64748B] px-4 text-center text-xs font-bold uppercase tracking-wider text-white"><div><Film size={34} className="mx-auto mb-3 opacity-80" />No poster found</div></div>}
+          <div className="absolute inset-x-0 bottom-0 flex flex-wrap gap-1 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-2 pb-2 pt-10">
+            <span className={`inline-flex rounded-md px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-wide ${title.hasIssues ? "bg-warning/20 text-warning" : "bg-success/20 text-success"}`}>{title.hasIssues ? `Mismatch · ${title.mismatchFileCount}` : "Match"}</span>
+            {title.undeterminedFilePaths.length ? <span className="inline-flex rounded-md bg-accent/20 px-2 py-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-accent" title="Files with an audio or subtitle track of undetermined language">Und · {title.undeterminedFilePaths.length}</span> : null}
+          </div>
         </div>
-      </div>
-      <div className="mt-2 px-0.5"><div className="truncate text-sm font-semibold text-text">{title.title}</div><div className="mt-0.5 truncate text-xs text-subtle">{title.catalogItem?.year ? `${title.catalogItem.year} · ` : ""}{title.seasons.length} season{title.seasons.length === 1 ? "" : "s"} · {title.fileCount} files</div></div>
-    </button>
+        <div className="mt-2 px-0.5"><div className="truncate text-sm font-semibold text-text">{title.title}</div><div className="mt-0.5 truncate text-xs text-subtle">{title.catalogItem?.year ? `${title.catalogItem.year} · ` : ""}{title.seasons.length} season{title.seasons.length === 1 ? "" : "s"} · {title.fileCount} files</div></div>
+      </button>
+      <input type="checkbox" checked={checked} onChange={() => onToggleChecked(title.id)} aria-label={`Select ${title.title}`} className={`absolute left-2.5 top-2.5 h-5 w-5 cursor-pointer rounded accent-[var(--color-accent)] shadow-[0_0_0_3px_rgba(0,0,0,0.6)] transition focus:opacity-100 group-hover/card:opacity-100 pointer-coarse:opacity-100 ${checked || selecting ? "opacity-100" : "opacity-0"}`} />
+    </div>
   );
 });
 
