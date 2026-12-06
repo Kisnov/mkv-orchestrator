@@ -66,6 +66,7 @@ export function LibraryPage() {
   const [auditResult, setAuditResult] = useState<LibraryAuditResponse | null>(null);
   const [selectedTitleId, setSelectedTitleId] = useState("");
   const [checkedTitleIds, setCheckedTitleIds] = useState<ReadonlySet<string>>(new Set());
+  const [selectMode, setSelectMode] = useState(false);
   const [selectedSource, setSelectedSource] = useState("");
   const [scanJobId, setScanJobId] = useState<string | null>(null);
   const [pendingOverviewScanId, setPendingOverviewScanId] = useState<string | null>(null);
@@ -535,16 +536,17 @@ export function LibraryPage() {
             <FilterButton active={filter === "matching"} onClick={() => setFilter("matching")}>Matching</FilterButton>
             <FilterButton active={filter === "mismatch"} onClick={() => setFilter("mismatch")}>Mismatches</FilterButton>
             <FilterButton active={filter === "undetermined"} onClick={() => setFilter("undetermined")}>Undetermined</FilterButton>
+            <FilterButton active={selectMode} onClick={() => setSelectMode((on) => !on)}>Select</FilterButton>
           </div>
           <div className={`truncate text-xs ${isBusy ? "text-accent" : "text-subtle"}`} title={statusText}>{statusText}</div>
         </div>
-        {checkedTitles.length ? (
+        {selectMode || checkedTitles.length ? (
           <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-selected px-5 py-2 text-sm">
             <span className="font-semibold">{checkedTitles.length} selected</span>
             <button type="button" onClick={() => setCheckedTitleIds(new Set(displayedTitles.map((title) => title.id)))} className="h-8 rounded-md border border-border bg-button px-3 text-xs font-semibold text-muted hover:text-text">Select all shown</button>
             <button type="button" onClick={() => setCheckedTitleIds(new Set())} className="h-8 rounded-md border border-border bg-button px-3 text-xs font-semibold text-muted hover:text-text">Clear</button>
             {handoff.message && !selectedTitle ? <span role="status" className={`text-xs ${handoff.sending ? "text-accent" : "text-warning"}`}>{handoff.message}</span> : null}
-            <button type="button" onClick={() => void handoffToScan(checkedTitles, "all")} disabled={handoff.sending} className="ml-auto h-8 rounded-md bg-accent px-3 text-xs font-semibold text-window disabled:bg-button disabled:text-disabled">Send all files to Scan</button>
+            <button type="button" onClick={() => void handoffToScan(checkedTitles, "all")} disabled={handoff.sending || !checkedTitles.length} className="ml-auto h-8 rounded-md bg-accent px-3 text-xs font-semibold text-window disabled:bg-button disabled:text-disabled">Send all files to Scan</button>
           </div>
         ) : null}
         {credentialMessage ? (
@@ -562,7 +564,7 @@ export function LibraryPage() {
               {displayedTitles.map((title) => {
                 const serverPoster = Boolean(selectedServerId && title.catalogItem?.hasPoster && !credentialMessage);
                 const posterUrl = serverPoster ? libraryArtworkUrl({ serverId: selectedServerId!, itemId: title.catalogItem!.id }, artworkGeneration) : undefined;
-                return <LibraryPosterCard key={title.id} title={title} checked={checkedTitleIds.has(title.id)} selecting={checkedTitles.length > 0} onToggleChecked={toggleTitleChecked} serverId={selectedServerId} posterUrl={posterUrl} inlineServerPoster={serverPoster && posterUrl === undefined} artworkGeneration={artworkGeneration} onServerPosterError={reportServerPosterError} onOpen={setSelectedTitleId} onContextMenu={openPosterMenu} />;
+                return <LibraryPosterCard key={title.id} title={title} checked={checkedTitleIds.has(title.id)} selecting={selectMode || checkedTitles.length > 0} onToggleChecked={toggleTitleChecked} serverId={selectedServerId} posterUrl={posterUrl} inlineServerPoster={serverPoster && posterUrl === undefined} artworkGeneration={artworkGeneration} onServerPosterError={reportServerPosterError} onOpen={selectMode ? toggleTitleChecked : setSelectedTitleId} onContextMenu={openPosterMenu} />;
               })}
             </div>
           ) : (
@@ -604,7 +606,7 @@ function useSeenOnScreen<T extends Element>() {
 type PosterCardProps = {
   title: LibraryTitle;
   checked: boolean;
-  /** Some title is checked, so every checkbox stays visible. */
+  /** Select is on or some title is checked, so every checkbox stays visible. */
   selecting: boolean;
   onToggleChecked: (titleId: string) => void;
   serverId?: string;
@@ -705,7 +707,7 @@ function LibraryTitleDialog({ title, serverId, sending, handoffMessage, onClose,
 }
 
 function FilterButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
-  return <button type="button" onClick={onClick} className={`h-8 rounded-md border px-3 text-xs font-semibold ${active ? "border-accent bg-selected text-text" : "border-border bg-button text-muted hover:text-text"}`}>{children}</button>;
+  return <button type="button" aria-pressed={active} onClick={onClick} className={`h-8 rounded-md border px-3 text-xs font-semibold ${active ? "border-accent bg-selected text-text" : "border-border bg-button text-muted hover:text-text"}`}>{children}</button>;
 }
 function StatusCount({ label, value, tone }: { label: string; value: number; tone: string }) {
   return <span className="rounded-md border border-border bg-panel px-2 py-1 text-subtle">{label} <strong className={tone}>{value}</strong></span>;
