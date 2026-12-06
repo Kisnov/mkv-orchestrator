@@ -49,10 +49,13 @@ type PendingTitleRebuild = {
 // in memory and mirror completed snapshots to IndexedDB, which avoids the small
 // synchronous Web Storage quota while surviving navigation and browser reloads.
 const libraryViewCache = new Map<string, LibraryViewSnapshot>();
+// The ignore rules the cached views were built with.
+let libraryViewCacheRules = "";
 const scanResultsLost = "The scan results are no longer held. Scan the library again.";
 
 export function resetLibraryViewCacheForTests() {
   libraryViewCache.clear();
+  libraryViewCacheRules = "";
 }
 
 export function LibraryPage() {
@@ -273,6 +276,9 @@ export function LibraryPage() {
         gcTime: Number.POSITIVE_INFINITY
       });
     }
+    const rules = JSON.stringify(scanIgnoreRules(webSettings.data));
+    if (rules !== libraryViewCacheRules) libraryViewCache.clear();
+    libraryViewCacheRules = rules;
     let canceled = false;
     void (async () => {
       for (const source of sourceOptions) {
@@ -815,8 +821,12 @@ const librarySnapshotStoreName = "snapshots";
 
 function librarySnapshotSignature(source: LibrarySourceOption, settings: WebSettings | undefined) {
   const paths = source.paths.map(normalizePath).sort();
-  const ignored = [...(settings?.ignoredScanFolderNames ?? []), ...(settings?.ignoredScanFileSuffixes ?? [])].map((value) => value.trim().toLocaleLowerCase()).filter(Boolean).sort();
-  return JSON.stringify({ id: source.id, paths, ignored });
+  return JSON.stringify({ id: source.id, paths, ...scanIgnoreRules(settings) });
+}
+
+function scanIgnoreRules(settings: WebSettings | undefined) {
+  const normalized = (values: string[] = []) => values.map((value) => value.trim().toLocaleLowerCase()).filter(Boolean).sort();
+  return { ignored: normalized(settings?.ignoredScanFolderNames), ignoredEndings: normalized(settings?.ignoredScanFileSuffixes) };
 }
 
 function openLibrarySnapshotDatabase(): Promise<IDBDatabase | null> {

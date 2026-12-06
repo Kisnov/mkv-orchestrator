@@ -577,6 +577,22 @@ describe("Library poster workflow", () => {
     release({ selectedPaths: [] });
   });
 
+  it("rebuilds a library held in memory once the ignored endings change", async () => {
+    const backend = posterBackend({ getLibraryLocalArtwork: () => Promise.reject(new Error("No local poster")) });
+    const startScan = vi.fn(backend.startScan!);
+    const first = renderWithBackend(<MediaLibraryProvider><LibraryPage /></MediaLibraryProvider>, { ...backend, startScan });
+    await screen.findByRole("button", { name: /open example show library details/i });
+    first.unmount();
+
+    renderWithBackend(<MediaLibraryProvider><LibraryPage /></MediaLibraryProvider>, {
+      ...backend,
+      startScan,
+      getWebSettings: () => Promise.resolve({ ...settings(), ignoredScanFileSuffixes: ["-trailer"] })
+    });
+
+    await waitFor(() => expect(startScan).toHaveBeenCalledTimes(2));
+  });
+
   it("says it is auditing once the scan has finished", async () => {
     renderWithBackend(
       <MediaLibraryProvider><LibraryPage /></MediaLibraryProvider>,
