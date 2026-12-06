@@ -264,12 +264,29 @@ pub struct PropEditPreviewRequest {
     pub selected_forced_audio: String,
     pub selected_default_subtitle: String,
     pub selected_forced_subtitle: String,
+    /// Tracks edited file by file; a listed file uses these instead of the shared rows.
+    #[serde(default)]
+    pub file_tracks: Vec<PropEditFileTracks>,
     pub plan_id: Option<PlanId>,
     pub plan_fingerprint: Option<String>,
     pub idempotency_key: Option<IdempotencyKey>,
 }
 
 pub type PropEditApplyRequest = PropEditPreviewRequest;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PropEditFileTracks {
+    pub path: String,
+    #[serde(default)]
+    pub audio_tracks: Vec<PropEditTrackConfigRow>,
+    #[serde(default)]
+    pub subtitle_tracks: Vec<PropEditTrackConfigRow>,
+    pub selected_default_audio: String,
+    pub selected_forced_audio: String,
+    pub selected_default_subtitle: String,
+    pub selected_forced_subtitle: String,
+}
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

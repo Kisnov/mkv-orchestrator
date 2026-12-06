@@ -359,6 +359,53 @@ fn title_edit(mode: TitleEditMode, custom: &str) -> TextEdit {
 }
 
 fn build_track_edits(request: &PropEditPreviewRequest) -> Vec<TrackEditIntent> {
+    let mut edits = video_track_edits(request);
+    append_track_edits(
+        &mut edits,
+        TrackKind::Audio,
+        &request.audio_tracks,
+        &request.selected_default_audio,
+        &request.selected_forced_audio,
+    );
+    append_track_edits(
+        &mut edits,
+        TrackKind::Subtitle,
+        &request.subtitle_tracks,
+        &request.selected_default_subtitle,
+        &request.selected_forced_subtitle,
+    );
+    edits
+}
+
+/// The video edits are shared; audio and subtitles come from each file's own rows.
+fn build_file_track_edits(
+    request: &PropEditPreviewRequest,
+) -> BTreeMap<String, Vec<TrackEditIntent>> {
+    request
+        .file_tracks
+        .iter()
+        .map(|file| {
+            let mut edits = video_track_edits(request);
+            append_track_edits(
+                &mut edits,
+                TrackKind::Audio,
+                &file.audio_tracks,
+                &file.selected_default_audio,
+                &file.selected_forced_audio,
+            );
+            append_track_edits(
+                &mut edits,
+                TrackKind::Subtitle,
+                &file.subtitle_tracks,
+                &file.selected_default_subtitle,
+                &file.selected_forced_subtitle,
+            );
+            (path_key(&file.path), edits)
+        })
+        .collect()
+}
+
+fn video_track_edits(request: &PropEditPreviewRequest) -> Vec<TrackEditIntent> {
     let mut edits = Vec::new();
     let video_language = request
         .video_track_language
@@ -375,20 +422,6 @@ fn build_track_edits(request: &PropEditPreviewRequest) -> Vec<TrackEditIntent> {
             forced: None,
         });
     }
-    append_track_edits(
-        &mut edits,
-        TrackKind::Audio,
-        &request.audio_tracks,
-        &request.selected_default_audio,
-        &request.selected_forced_audio,
-    );
-    append_track_edits(
-        &mut edits,
-        TrackKind::Subtitle,
-        &request.subtitle_tracks,
-        &request.selected_default_subtitle,
-        &request.selected_forced_subtitle,
-    );
     edits
 }
 
@@ -851,6 +884,7 @@ mod tests {
             selected_forced_audio: "Keep existing".to_owned(),
             selected_default_subtitle: "Keep existing".to_owned(),
             selected_forced_subtitle: "Keep existing".to_owned(),
+            file_tracks: Vec::new(),
             plan_id: None,
             plan_fingerprint: None,
             idempotency_key: None,
@@ -872,6 +906,66 @@ mod tests {
         assert_eq!(
             build_track_edits(&request)[0].name,
             TextEdit::FromTrackCodecChannels
+        );
+    }
+
+    #[test]
+    fn each_listed_file_gets_the_shared_video_edits_and_its_own_rows() {
+        let audio = |name: &str| PropEditTrackConfigRow {
+            track_number: 1,
+            track_label: "Audio 1".to_owned(),
+            track_type: "audio".to_owned(),
+            current_name: String::new(),
+            current_language: "und".to_owned(),
+            current_codec: "AAC".to_owned(),
+            current_channels: Some(2),
+            current_default: false,
+            edited_name: name.to_owned(),
+            name_from_metadata: false,
+            name_from_channels: None,
+            name_from_codec_channels: None,
+            edited_language: "cat".to_owned(),
+        };
+        let request = PropEditPreviewRequest {
+            files: Vec::new(),
+            selected_paths: Vec::new(),
+            template_path: None,
+            container_title_mode: TitleEditMode::Keep,
+            custom_container_title: String::new(),
+            video_title_mode: TitleEditMode::Keep,
+            custom_video_title: String::new(),
+            video_track_language: Some("eng".to_owned()),
+            selected_default_video: "Keep existing".to_owned(),
+            audio_tracks: vec![audio("Shared")],
+            subtitle_tracks: Vec::new(),
+            selected_default_audio: "Keep existing".to_owned(),
+            selected_forced_audio: "Keep existing".to_owned(),
+            selected_default_subtitle: "Keep existing".to_owned(),
+            selected_forced_subtitle: "Keep existing".to_owned(),
+            file_tracks: vec![crate::compat::PropEditFileTracks {
+                path: r"C:\Movies\The Pianist (2002).mkv".to_owned(),
+                audio_tracks: vec![audio("Own")],
+                subtitle_tracks: Vec::new(),
+                selected_default_audio: "Audio 1".to_owned(),
+                selected_forced_audio: "None".to_owned(),
+                selected_default_subtitle: "Keep existing".to_owned(),
+                selected_forced_subtitle: "None".to_owned(),
+            }],
+            plan_id: None,
+            plan_fingerprint: None,
+            idempotency_key: None,
+        };
+
+        let by_file = build_file_track_edits(&request);
+        let edits = &by_file[&path_key("C:/Movies/The Pianist (2002).mkv")];
+        assert_eq!(edits.len(), 2);
+        assert_eq!(edits[0].kind, TrackKind::Video);
+        assert_eq!(edits[0].language.as_deref(), Some("eng"));
+        assert_eq!(edits[1].name, TextEdit::Set("Own".to_owned()));
+        assert_eq!(edits[1].language.as_deref(), Some("cat"));
+        assert_eq!(
+            (edits[1].default, edits[1].forced),
+            (Some(true), Some(false))
         );
     }
 
@@ -910,6 +1004,7 @@ mod tests {
             selected_forced_audio: "Keep existing".to_owned(),
             selected_default_subtitle: "Keep existing".to_owned(),
             selected_forced_subtitle: "Keep existing".to_owned(),
+            file_tracks: Vec::new(),
             plan_id: None,
             plan_fingerprint: None,
             idempotency_key: None,

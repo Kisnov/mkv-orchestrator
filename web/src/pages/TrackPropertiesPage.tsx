@@ -4,6 +4,7 @@ import {
   buildPropEditPreview,
   getCurrentScanFiles,
   getWebSettings,
+  MediaFileRow,
   PropEditPreviewRequest,
   PropEditPreviewResponse,
   PropEditTemplateResponse,
@@ -17,7 +18,7 @@ import type { PreviewSummaryRow } from "../components/PreviewSummaryModal";
 import { describeTrackTargets } from "../lib/templateMatch";
 import { useFileSelection } from "../state/useFileSelection";
 import { useMediaLibrary } from "../state/MediaLibraryContext";
-import { usePropEditTemplate } from "../state/propEditTemplate";
+import { propEditTemplateKey, usePropEditTemplate } from "../state/propEditTemplate";
 import { blockedFilesText, useOperationRun } from "../state/useOperationRun";
 
 type TitleMode = "keep" | "remove" | "file" | "episode_title" | "custom";
@@ -27,10 +28,52 @@ const audioNamePresets = ["English", "Japanese", "Commentary"];
 const subtitleNamePresets = ["Dialogue", "English", "English Forced", "English SDH", "Signs & Songs", "Fansub"];
 const languagePresets = ["eng", "jpn", "kor", "und"];
 const configurationStorageKey = "mkvo.web.trackPropertiesConfiguration";
-const configurationVersion = 8;
+const configurationVersion = 9;
 const metadataTrackNameValue = "__mkvo_metadata_track_name__";
 const channelTrackNameValue = "__mkvo_channel_track_name__";
 const codecChannelTrackNameValue = "__mkvo_codec_channel_track_name__";
+
+/** The editable audio and subtitle tracks of the template, or of one file. */
+type TrackSet = {
+  audioTracks: PropEditTrackConfigRow[];
+  subtitleTracks: PropEditTrackConfigRow[];
+  defaultAudio: string;
+  forcedAudio: string;
+  defaultSubtitle: string;
+  forcedSubtitle: string;
+  customTrackKeys: string[];
+};
+
+type Presets = { audio: string[]; subtitle: string[]; language: string[] };
+
+/** One file's rows, with the track state they were read from. */
+type FileTrackSet = { signature: string; tracks: TrackSet };
+
+function fileSignature(file: MediaFileRow) {
+  return propEditTemplateKey(file.path, [file])[2];
+}
+
+const emptyTrackSet: TrackSet = {
+  audioTracks: [],
+  subtitleTracks: [],
+  defaultAudio: "Keep existing",
+  forcedAudio: "None",
+  defaultSubtitle: "Keep existing",
+  forcedSubtitle: "None",
+  customTrackKeys: []
+};
+
+function trackSetFromTemplate(template: PropEditTemplateResponse): TrackSet {
+  return {
+    audioTracks: template.audioTracks,
+    subtitleTracks: template.subtitleTracks,
+    defaultAudio: template.defaultAudio || "Keep existing",
+    forcedAudio: template.forcedAudio || "None",
+    defaultSubtitle: template.defaultSubtitle || "Keep existing",
+    forcedSubtitle: template.forcedSubtitle || "None",
+    customTrackKeys: []
+  };
+}
 
 type StoredTrackPropertiesConfiguration = {
   configurationVersion?: number;
@@ -43,19 +86,26 @@ type StoredTrackPropertiesConfiguration = {
   videoLanguageEnabled: boolean;
   videoLanguage: string;
   defaultVideo: string;
-  audioTracks: PropEditTrackConfigRow[];
-  subtitleTracks: PropEditTrackConfigRow[];
-  defaultAudio: string;
-  forcedAudio: string;
-  defaultSubtitle: string;
-  forcedSubtitle: string;
-  customTrackKeys: string[];
+  tracks: TrackSet;
+  perFile: boolean;
+  fileTracks: Record<string, FileTrackSet>;
 };
 
 function readStoredConfiguration(): StoredTrackPropertiesConfiguration | null {
   try {
     const value = sessionStorage.getItem(configurationStorageKey);
-    return value ? JSON.parse(value) as StoredTrackPropertiesConfiguration : null;
+    if (!value) return null;
+    const stored = JSON.parse(value) as StoredTrackPropertiesConfiguration & TrackSet;
+    // Version 8 kept the template's rows at the top level.
+    if (stored.configurationVersion !== 8) return stored;
+    const { audioTracks, subtitleTracks, defaultAudio, forcedAudio, defaultSubtitle, forcedSubtitle, customTrackKeys, ...rest } = stored;
+    return {
+      ...rest,
+      configurationVersion,
+      tracks: { audioTracks, subtitleTracks, defaultAudio, forcedAudio, defaultSubtitle, forcedSubtitle, customTrackKeys },
+      perFile: false,
+      fileTracks: {}
+    };
   } catch {
     return null;
   }
@@ -67,6 +117,7 @@ export function TrackPropertiesPage() {
   const settings = useQuery({ queryKey: ["web-settings"], queryFn: getWebSettings });
   const [initialConfiguration] = useState(readStoredConfiguration);
   const storedConfiguration = useRef(initialConfiguration);
+  const currentVersion = initialConfiguration?.configurationVersion === configurationVersion;
   const [templatePath, setTemplatePath] = useState(initialConfiguration?.templatePath ?? "");
   const [containerMode, setContainerMode] = useState<TitleMode>(initialConfiguration?.containerMode ?? "keep");
   const [customContainerTitle, setCustomContainerTitle] = useState(initialConfiguration?.customContainerTitle ?? "");
@@ -76,13 +127,11 @@ export function TrackPropertiesPage() {
   const [videoLanguage, setVideoLanguage] = useState(initialConfiguration?.videoLanguage ?? "und");
   const [defaultVideo, setDefaultVideo] = useState(initialConfiguration?.defaultVideo ?? "Keep existing");
   const [template, setTemplate] = useState<PropEditTemplateResponse | null>(null);
-  const [audioTracks, setAudioTracks] = useState<PropEditTrackConfigRow[]>([]);
-  const [subtitleTracks, setSubtitleTracks] = useState<PropEditTrackConfigRow[]>([]);
-  const [defaultAudio, setDefaultAudio] = useState("Keep existing");
-  const [forcedAudio, setForcedAudio] = useState("None");
-  const [defaultSubtitle, setDefaultSubtitle] = useState("Keep existing");
-  const [forcedSubtitle, setForcedSubtitle] = useState("None");
-  const [customTrackKeys, setCustomTrackKeys] = useState<Set<string>>(new Set());
+  const [tracks, setTracks] = useState<TrackSet>(emptyTrackSet);
+  // Per-file mode edits each selected file's own tracks instead of the template's.
+  const [perFile, setPerFile] = useState(currentVersion && initialConfiguration!.perFile);
+  // Per-file rows, dropped once their file's tracks change.
+  const [storedFileTracks, setStoredFileTracks] = useState<Record<string, FileTrackSet>>(() => currentVersion ? initialConfiguration!.fileTracks : {});
   const [configurationReady, setConfigurationReady] = useState(false);
   // Holds the request, its plan and the differing files as they were when Apply was pressed.
   const [pendingApply, setPendingApply] = useState<{ request: PropEditPreviewRequest; plan: PropEditPreviewResponse; rows: PreviewSummaryRow[] } | null>(null);
@@ -106,6 +155,14 @@ export function TrackPropertiesPage() {
   }, [currentScan.data]);
 
   const mkvFiles = useMemo(() => files.filter((file) => file.extension.toLowerCase() === ".mkv"), [files]);
+  const fileTracks = useMemo(() => {
+    const current: Record<string, TrackSet> = {};
+    for (const file of mkvFiles) {
+      const stored = storedFileTracks[file.path];
+      if (stored?.signature === fileSignature(file)) current[file.path] = stored.tracks;
+    }
+    return current;
+  }, [mkvFiles, storedFileTracks]);
 
   useEffect(() => {
     // The shared template can be any scanned file; only an MKV can be edited.
@@ -118,8 +175,10 @@ export function TrackPropertiesPage() {
 
   const templateFile = useMemo(() => mkvFiles.find((file) => file.path === templatePath) ?? null, [mkvFiles, templatePath]);
 
+  // Per-file mode has no template, so nothing is preselected or flagged as differing.
+  const selectionTemplate = perFile ? null : templateFile;
   // Page-local: selections made in Rename, Mux/Remux, or the library do not narrow this workflow.
-  const selection = useFileSelection(mkvFiles, templateFile);
+  const selection = useFileSelection(mkvFiles, selectionTemplate);
   const selectedMkvPaths = selection.selectedPaths;
   const nonMkvCount = files.length - mkvFiles.length;
 
@@ -145,13 +204,7 @@ export function TrackPropertiesPage() {
     );
 
     setTemplate(loadedTemplate);
-    setAudioTracks(canRestore ? stored!.audioTracks : loadedTemplate.audioTracks);
-    setSubtitleTracks(canRestore ? stored!.subtitleTracks : loadedTemplate.subtitleTracks);
-    setDefaultAudio(canRestore ? stored!.defaultAudio : loadedTemplate.defaultAudio || "Keep existing");
-    setForcedAudio(canRestore ? stored!.forcedAudio : loadedTemplate.forcedAudio || "None");
-    setDefaultSubtitle(canRestore ? stored!.defaultSubtitle : loadedTemplate.defaultSubtitle || "Keep existing");
-    setForcedSubtitle(canRestore ? stored!.forcedSubtitle : loadedTemplate.forcedSubtitle || "None");
-    setCustomTrackKeys(new Set(canRestore ? stored!.customTrackKeys : []));
+    setTracks(canRestore ? stored!.tracks : trackSetFromTemplate(loadedTemplate));
     setContainerMode(canRestore ? stored!.containerMode : "keep");
     setCustomContainerTitle(canRestore ? stored!.customContainerTitle : "");
     setVideoMode(canRestore ? stored!.videoMode : "keep");
@@ -191,13 +244,9 @@ export function TrackPropertiesPage() {
       videoLanguageEnabled,
       videoLanguage,
       defaultVideo,
-      audioTracks,
-      subtitleTracks,
-      defaultAudio,
-      forcedAudio,
-      defaultSubtitle,
-      forcedSubtitle,
-      customTrackKeys: [...customTrackKeys]
+      tracks,
+      perFile,
+      fileTracks: storedFileTracks
     };
     try {
       sessionStorage.setItem(configurationStorageKey, JSON.stringify(value));
@@ -206,8 +255,7 @@ export function TrackPropertiesPage() {
     }
   }, [
     currentScan.data, configurationReady, template, templatePath, containerMode, customContainerTitle, videoMode, customVideoTitle,
-    videoLanguageEnabled, videoLanguage, defaultVideo, audioTracks, subtitleTracks, defaultAudio,
-    forcedAudio, defaultSubtitle, forcedSubtitle, customTrackKeys
+    videoLanguageEnabled, videoLanguage, defaultVideo, tracks, perFile, storedFileTracks
   ]);
 
   useEffect(() => {
@@ -217,7 +265,16 @@ export function TrackPropertiesPage() {
     );
   }, [templateLoad.error, setStatusText]);
 
+  const selectedFiles = useMemo(() => {
+    const selected = new Set(selectedMkvPaths);
+    return mkvFiles.filter((file) => selected.has(file.path));
+  }, [mkvFiles, selectedMkvPaths]);
+  const perFileReady = selectedMkvPaths.every((path) => fileTracks[path]);
+  const tracksReady = perFile ? perFileReady : templateReady;
+
   function buildRequest(): PropEditPreviewRequest {
+    // In per-file mode every selected file carries its own rows, so none are shared.
+    const shared = perFile ? emptyTrackSet : tracks;
     return {
       files,
       selectedPaths: selectedMkvPaths,
@@ -228,20 +285,32 @@ export function TrackPropertiesPage() {
       customVideoTitle,
       videoTrackLanguage: videoLanguageEnabled ? videoLanguage.trim() || "und" : null,
       selectedDefaultVideo: defaultVideo,
-      audioTracks,
-      subtitleTracks,
-      selectedDefaultAudio: defaultAudio,
-      selectedForcedAudio: forcedAudio,
-      selectedDefaultSubtitle: defaultSubtitle,
-      selectedForcedSubtitle: forcedSubtitle
+      audioTracks: shared.audioTracks,
+      subtitleTracks: shared.subtitleTracks,
+      selectedDefaultAudio: shared.defaultAudio,
+      selectedForcedAudio: shared.forcedAudio,
+      selectedDefaultSubtitle: shared.defaultSubtitle,
+      selectedForcedSubtitle: shared.forcedSubtitle,
+      fileTracks: perFile ? selectedMkvPaths.map((path) => {
+        const own = fileTracks[path];
+        return {
+          path,
+          audioTracks: own.audioTracks,
+          subtitleTracks: own.subtitleTracks,
+          selectedDefaultAudio: own.defaultAudio,
+          selectedForcedAudio: own.forcedAudio,
+          selectedDefaultSubtitle: own.defaultSubtitle,
+          selectedForcedSubtitle: own.forcedSubtitle
+        };
+      }) : []
     };
   }
 
   // Edits go by position within a track type, so show where they land in files that differ.
   const differingRows = useMemo(() => {
-    if (!templateFile) return [];
-    const audioLabels = audioTracks.map((track) => track.trackLabel);
-    const subtitleLabels = subtitleTracks.map((track) => track.trackLabel);
+    if (!templateFile || perFile) return [];
+    const audioLabels = tracks.audioTracks.map((track) => track.trackLabel);
+    const subtitleLabels = tracks.subtitleTracks.map((track) => track.trackLabel);
     const selected = new Set(selectedMkvPaths);
     return mkvFiles
       .filter((file) => selection.differingPaths.has(file.path) && selected.has(file.path))
@@ -250,7 +319,7 @@ export function TrackPropertiesPage() {
         title: file.fileName,
         detail: [...describeTrackTargets(file, templateFile, "audio", audioLabels), ...describeTrackTargets(file, templateFile, "subtitle", subtitleLabels)].join("\n")
       }));
-  }, [mkvFiles, templateFile, selection.differingPaths, selectedMkvPaths, audioTracks, subtitleTracks]);
+  }, [mkvFiles, templateFile, perFile, selection.differingPaths, selectedMkvPaths, tracks]);
 
   function runPreview() {
     if (mkvFiles.length === 0) {
@@ -258,8 +327,8 @@ export function TrackPropertiesPage() {
       return;
     }
 
-    if (!templateReady) {
-      setStatusText("Select and load a scanned MKV template file first.");
+    if (!tracksReady) {
+      setStatusText(perFile ? "Wait until the tracks of every selected file have loaded." : "Select and load a scanned MKV template file first.");
       return;
     }
 
@@ -269,7 +338,7 @@ export function TrackPropertiesPage() {
   }
 
   function runApply() {
-    if (selectedMkvPaths.length === 0 || !templateReady) return;
+    if (selectedMkvPaths.length === 0 || !tracksReady) return;
     const request = buildRequest();
     const rows = differingRows;
     void run.apply(request, (plan) => {
@@ -279,34 +348,18 @@ export function TrackPropertiesPage() {
     });
   }
 
-  function updateTrack(type: TrackType, trackNumber: number, patch: Partial<PropEditTrackConfigRow>) {
-    const setter = type === "audio" ? setAudioTracks : setSubtitleTracks;
-    setter((current) => current.map((track) => track.trackNumber === trackNumber ? { ...track, ...patch } : track));
-  }
-
-  function setTrackCustom(type: TrackType, trackNumber: number, value: boolean) {
-    const key = getTrackKey(type, trackNumber);
-    setCustomTrackKeys((current) => {
-      const next = new Set(current);
-      if (value) next.add(key);
-      else next.delete(key);
-      return next;
-    });
-    if (value) updateTrack(type, trackNumber, { nameFromMetadata: false, nameFromChannels: false, nameFromCodecChannels: false });
-  }
-
-  const audioFlagOptions = ["Keep existing", ...audioTracks.map((track) => track.trackLabel), "None"];
-  const subtitleFlagOptions = ["Keep existing", ...subtitleTracks.map((track) => track.trackLabel), "None"];
-  const audioPresetOptions = settings.data?.audioNamePresets?.length ? settings.data.audioNamePresets : audioNamePresets;
-  const subtitlePresetOptions = settings.data?.subtitleNamePresets?.length ? settings.data.subtitleNamePresets : subtitleNamePresets;
-  const languagePresetOptions = settings.data?.languagePresets?.length ? settings.data.languagePresets : languagePresets;
+  const presets: Presets = {
+    audio: settings.data?.audioNamePresets?.length ? settings.data.audioNamePresets : audioNamePresets,
+    subtitle: settings.data?.subtitleNamePresets?.length ? settings.data.subtitleNamePresets : subtitleNamePresets,
+    language: settings.data?.languagePresets?.length ? settings.data.languagePresets : languagePresets
+  };
 
   return (
     <OperationShell
       title="Edit Tracks"
       description="Edit container, track title, language, default, and forced flags."
       run={run}
-      canRun={selectedMkvPaths.length > 0 && templateReady}
+      canRun={selectedMkvPaths.length > 0 && tracksReady}
       onPreview={runPreview}
       onApply={runApply}
       selectedText={`${selectedMkvPaths.length} files selected`}
@@ -318,15 +371,23 @@ export function TrackPropertiesPage() {
             </div>
             <p className="mt-3 text-xs leading-5 text-muted">Configure container title, video track name, and property edit behavior.</p>
 
-            <label htmlFor="track-properties-template" className="mt-3 block text-xs font-semibold text-muted">Template File</label>
-            <select id="track-properties-template" value={templatePath} onChange={(event) => {
-              const nextTemplate = event.target.value;
-              setTemplatePath(nextTemplate);
-              setTemplateFilePath(nextTemplate);
-            }} className="mt-1.5 h-9 w-full rounded-md border border-border bg-input px-3 text-sm text-text outline-none focus:border-accent">
-              {mkvFiles.length === 0 ? <option value="">No MKV files scanned</option> : mkvFiles.map((file) => <option key={file.path} value={file.path}>{file.fileName}</option>)}
-            </select>
-            <div className="mt-1 text-[0.6875rem] text-muted">Uses template track order; validates before editing.</div>
+            <label className="mt-3 flex items-center gap-2 text-sm text-text">
+              <input type="checkbox" checked={perFile} onChange={(event) => setPerFile(event.target.checked)} />
+              Edit each file separately
+            </label>
+            {perFile ? (
+              <div className="mt-1 text-[0.6875rem] text-muted">Each selected file shows its own audio and subtitle tracks.</div>
+            ) : <>
+              <label htmlFor="track-properties-template" className="mt-3 block text-xs font-semibold text-muted">Template File</label>
+              <select id="track-properties-template" value={templatePath} onChange={(event) => {
+                const nextTemplate = event.target.value;
+                setTemplatePath(nextTemplate);
+                setTemplateFilePath(nextTemplate);
+              }} className="mt-1.5 h-9 w-full rounded-md border border-border bg-input px-3 text-sm text-text outline-none focus:border-accent">
+                {mkvFiles.length === 0 ? <option value="">No MKV files scanned</option> : mkvFiles.map((file) => <option key={file.path} value={file.path}>{file.fileName}</option>)}
+              </select>
+              <div className="mt-1 text-[0.6875rem] text-muted">Uses template track order; validates before editing.</div>
+            </>}
             {nonMkvCount > 0 ? (
               <div className="mt-2 rounded-md border border-warning bg-input p-2 text-xs leading-5 text-warning">
                 {nonMkvCount} non-MKV file(s) are excluded. Edit Tracks uses mkvpropedit and supports MKV files only.
@@ -377,48 +438,35 @@ export function TrackPropertiesPage() {
               onChange={(event) => setVideoLanguage(event.target.value)}
               className="mt-2 h-9 w-full rounded-md border border-border bg-input px-3 text-sm text-text outline-none focus:border-accent disabled:text-disabled"
             >
-              {[...new Set(["und", ...languagePresetOptions])].map((language) => (
+              {[...new Set(["und", ...presets.language])].map((language) => (
                 <option key={language} value={language}>{language}</option>
               ))}
             </select>
       </>}
-      files={<FileSelectionTable title="Files" files={mkvFiles} templateFile={templateFile} selection={selection} warnDiffering tintRows />}
+      files={<FileSelectionTable title="Files" files={mkvFiles} templateFile={selectionTemplate} selection={selection} warnDiffering matchingAction={!perFile} tintRows />}
       details={<>
             <div className="flex shrink-0 items-center justify-between gap-3">
               <h2 className="text-base font-semibold">Edit Tracks</h2>
             </div>
-            <div className="mt-4 grid min-h-0 flex-1 auto-rows-[minmax(16.25rem,1fr)] gap-3 overflow-y-auto pr-1">
-              <TrackEditor
-                  title="Audio Tracks"
-                  rows={audioTracks}
-                  type="audio"
-                  defaultValue={defaultAudio}
-                  onDefaultChange={setDefaultAudio}
-                  forcedValue={forcedAudio}
-                  onForcedChange={setForcedAudio}
-                  flagOptions={audioFlagOptions}
-                  namePresets={audioPresetOptions}
-                  languagePresets={languagePresetOptions}
-                  customTrackKeys={customTrackKeys}
-                  onCustomChange={setTrackCustom}
-                  onChange={updateTrack}
-                />
-                <TrackEditor
-                  title="Subtitle Tracks"
-                  rows={subtitleTracks}
-                  type="subtitle"
-                  defaultValue={defaultSubtitle}
-                  onDefaultChange={setDefaultSubtitle}
-                  forcedValue={forcedSubtitle}
-                  onForcedChange={setForcedSubtitle}
-                  flagOptions={subtitleFlagOptions}
-                  namePresets={subtitlePresetOptions}
-                  languagePresets={languagePresetOptions}
-                  customTrackKeys={customTrackKeys}
-                  onCustomChange={setTrackCustom}
-                  onChange={updateTrack}
-                />
-            </div>
+            {perFile ? (
+              <div className="mt-4 min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+                {selectedFiles.length === 0 ? (
+                  <div className="rounded-lg border border-dashed border-border px-4 py-10 text-center text-sm text-subtle">Select the files to edit.</div>
+                ) : selectedFiles.map((file) => (
+                  <FileTrackSection
+                    key={file.path}
+                    file={file}
+                    tracks={fileTracks[file.path]}
+                    onChange={(next) => setStoredFileTracks((current) => ({ ...current, [file.path]: { signature: fileSignature(file), tracks: next } }))}
+                    presets={presets}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="mt-4 grid min-h-0 flex-1 auto-rows-[minmax(16.25rem,1fr)] gap-3 overflow-y-auto pr-1">
+                <TrackSetEditor tracks={tracks} onChange={setTracks} presets={presets} emptyWhere="the selected template file" />
+              </div>
+            )}
       </>}
       summary={{
         title: "Edit Tracks Preview Summary",
@@ -502,6 +550,94 @@ function TitleModeGroup({ title, value, onChange, customValue, onCustomChange, l
   );
 }
 
+function FileTrackSection({ file, tracks, onChange, presets }: {
+  file: MediaFileRow;
+  tracks: TrackSet | undefined;
+  onChange: (next: TrackSet) => void;
+  presets: Presets;
+}) {
+  // Read on its own and keyed by the file's tracks, so the rows always match the file.
+  const load = usePropEditTemplate(file.path, [file]);
+  useEffect(() => {
+    if (load.data && !tracks) onChange(trackSetFromTemplate(load.data));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [load.data, tracks]);
+
+  return (
+    <details open className="rounded-lg border border-border bg-panel">
+      <summary className="cursor-pointer truncate px-3 py-2 text-sm font-semibold" title={file.fileName}>{file.fileName}</summary>
+      <div className="grid gap-3 px-3 pb-3">
+        {tracks ? (
+          <TrackSetEditor tracks={tracks} onChange={onChange} presets={presets} emptyWhere="this file" />
+        ) : (
+          <div className="py-6 text-center text-sm text-subtle">{load.error instanceof Error ? load.error.message : "Reading tracks..."}</div>
+        )}
+      </div>
+    </details>
+  );
+}
+
+function TrackSetEditor({ tracks, onChange, presets, emptyWhere }: {
+  tracks: TrackSet;
+  onChange: (next: TrackSet) => void;
+  presets: Presets;
+  emptyWhere: string;
+}) {
+  const rowsKey = (type: TrackType) => type === "audio" ? "audioTracks" : "subtitleTracks";
+
+  function updateTrack(type: TrackType, trackNumber: number, patch: Partial<PropEditTrackConfigRow>) {
+    const key = rowsKey(type);
+    onChange({ ...tracks, [key]: tracks[key].map((track) => track.trackNumber === trackNumber ? { ...track, ...patch } : track) });
+  }
+
+  function setTrackCustom(type: TrackType, trackNumber: number, value: boolean) {
+    const trackKey = getTrackKey(type, trackNumber);
+    const others = tracks.customTrackKeys.filter((key) => key !== trackKey);
+    const key = rowsKey(type);
+    onChange({
+      ...tracks,
+      customTrackKeys: value ? [...others, trackKey] : others,
+      ...(value ? { [key]: tracks[key].map((track) => track.trackNumber === trackNumber ? { ...track, nameFromMetadata: false, nameFromChannels: false, nameFromCodecChannels: false } : track) } : {})
+    });
+  }
+
+  const customTrackKeys = new Set(tracks.customTrackKeys);
+  return <>
+    <TrackEditor
+      title="Audio Tracks"
+      rows={tracks.audioTracks}
+      type="audio"
+      defaultValue={tracks.defaultAudio}
+      onDefaultChange={(defaultAudio) => onChange({ ...tracks, defaultAudio })}
+      forcedValue={tracks.forcedAudio}
+      onForcedChange={(forcedAudio) => onChange({ ...tracks, forcedAudio })}
+      flagOptions={["Keep existing", ...tracks.audioTracks.map((track) => track.trackLabel), "None"]}
+      namePresets={presets.audio}
+      languagePresets={presets.language}
+      customTrackKeys={customTrackKeys}
+      onCustomChange={setTrackCustom}
+      onChange={updateTrack}
+      emptyWhere={emptyWhere}
+    />
+    <TrackEditor
+      title="Subtitle Tracks"
+      rows={tracks.subtitleTracks}
+      type="subtitle"
+      defaultValue={tracks.defaultSubtitle}
+      onDefaultChange={(defaultSubtitle) => onChange({ ...tracks, defaultSubtitle })}
+      forcedValue={tracks.forcedSubtitle}
+      onForcedChange={(forcedSubtitle) => onChange({ ...tracks, forcedSubtitle })}
+      flagOptions={["Keep existing", ...tracks.subtitleTracks.map((track) => track.trackLabel), "None"]}
+      namePresets={presets.subtitle}
+      languagePresets={presets.language}
+      customTrackKeys={customTrackKeys}
+      onCustomChange={setTrackCustom}
+      onChange={updateTrack}
+      emptyWhere={emptyWhere}
+    />
+  </>;
+}
+
 function FlagSelect({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: string[] }) {
   return (
     <label className="flex items-center gap-2">
@@ -513,7 +649,7 @@ function FlagSelect({ label, value, onChange, options }: { label: string; value:
   );
 }
 
-function TrackEditor({ title, rows, type, defaultValue, onDefaultChange, forcedValue, onForcedChange, flagOptions, namePresets, languagePresets, customTrackKeys, onCustomChange, onChange }: {
+function TrackEditor({ title, rows, type, defaultValue, onDefaultChange, forcedValue, onForcedChange, flagOptions, namePresets, languagePresets, customTrackKeys, onCustomChange, onChange, emptyWhere }: {
   title: string;
   rows: PropEditTrackConfigRow[];
   type: TrackType;
@@ -527,6 +663,7 @@ function TrackEditor({ title, rows, type, defaultValue, onDefaultChange, forcedV
   customTrackKeys: Set<string>;
   onCustomChange: (type: TrackType, trackNumber: number, value: boolean) => void;
   onChange: (type: TrackType, trackNumber: number, patch: Partial<PropEditTrackConfigRow>) => void;
+  emptyWhere: string;
 }) {
   return (
     <section className="flex min-h-[16.25rem] min-w-0 flex-col rounded-lg border border-border bg-panel p-3">
@@ -539,7 +676,7 @@ function TrackEditor({ title, rows, type, defaultValue, onDefaultChange, forcedV
       <div className="mt-2 min-h-[8.75rem] min-w-0 flex-1 overflow-auto rounded-md border border-border bg-card">
         {rows.length === 0 ? (
           <div className="flex h-full min-h-[7.5rem] items-center justify-center px-4 text-center text-sm text-subtle">
-            No embedded {type} tracks were found in the selected template file.
+            No embedded {type} tracks were found in {emptyWhere}.
           </div>
         ) : (
           <table className="w-full min-w-[51.25rem] table-fixed border-collapse text-left text-sm">

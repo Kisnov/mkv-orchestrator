@@ -9,7 +9,10 @@ use mkvo_domain::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{ApplicationError, ApplicationResult, FileAccessState, paths::path_contains};
+use crate::{
+    ApplicationError, ApplicationResult, FileAccessState,
+    paths::{path_contains, path_key},
+};
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -19,6 +22,9 @@ pub struct PropertyEditPlanRequest {
     pub video_track_name: TextEdit,
     #[serde(default)]
     pub track_edits: Vec<TrackEditIntent>,
+    /// Edits for single files, keyed by `path_key`; a listed file uses these instead of `track_edits`.
+    #[serde(default)]
+    pub file_track_edits: BTreeMap<String, Vec<TrackEditIntent>>,
     #[serde(default)]
     pub authorized_roots: Vec<PathBuf>,
     /// Access state of each source file, keyed by portable path. Gathered by
@@ -85,6 +91,9 @@ impl PropertyEditPlanner {
             ));
         }
         validate_track_intents(&request.track_edits)?;
+        for edits in request.file_track_edits.values() {
+            validate_track_intents(edits)?;
+        }
 
         let items = request
             .files
@@ -210,7 +219,11 @@ fn build_item(
         }
     }
 
-    for edit in &request.track_edits {
+    let track_edits = request
+        .file_track_edits
+        .get(&path_key(&file.path))
+        .unwrap_or(&request.track_edits);
+    for edit in track_edits {
         let selector = TrackSelector::new(edit.kind, edit.ordinal)
             .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?;
         let track = file
@@ -571,6 +584,7 @@ mod tests {
                 default: Some(true),
                 forced: None,
             }],
+            file_track_edits: BTreeMap::new(),
             authorized_roots: Vec::new(),
             settings_fingerprint: "settings".to_owned(),
             tool_fingerprints: BTreeMap::new(),
@@ -580,6 +594,48 @@ mod tests {
         let plan = PropertyEditPlanner.build_plan(request).unwrap();
         assert_eq!(plan.payload.items[0].mutations.len(), 3);
         assert!(plan.payload.items[0].can_apply());
+    }
+
+    #[test]
+    fn a_file_with_its_own_track_edits_ignores_the_shared_ones() {
+        let audio_name = |name: &str| TrackEditIntent {
+            kind: TrackKind::Audio,
+            ordinal: 1,
+            name: TextEdit::Set(name.to_owned()),
+            language: None,
+            default: None,
+            forced: None,
+        };
+        let mut own = media();
+        own.path = PathBuf::from("Other Movie (2001).mkv");
+        own.fingerprint.path = own.path.clone();
+        let plan = PropertyEditPlanner
+            .build_plan(PropertyEditPlanRequest {
+                source_access: BTreeMap::new(),
+                files: vec![media(), own.clone()],
+                container_title: TextEdit::Keep,
+                video_track_name: TextEdit::Keep,
+                track_edits: vec![audio_name("Shared")],
+                file_track_edits: BTreeMap::from([(path_key(&own.path), vec![audio_name("Own")])]),
+                authorized_roots: Vec::new(),
+                settings_fingerprint: "settings".to_owned(),
+                tool_fingerprints: BTreeMap::new(),
+                expires_in_seconds: 60,
+                idempotency_key: IdempotencyKey::generate(),
+            })
+            .unwrap();
+        let names: Vec<_> = plan
+            .payload
+            .items
+            .iter()
+            .map(|item| {
+                item.mutations.iter().find_map(|mutation| match mutation {
+                    PropertyMutation::SetTrackName { value, .. } => Some(value.as_str()),
+                    _ => None,
+                })
+            })
+            .collect();
+        assert_eq!(names, [Some("Shared"), Some("Own")]);
     }
 
     #[test]
@@ -619,6 +675,7 @@ mod tests {
                     default: None,
                     forced: None,
                 }],
+                file_track_edits: BTreeMap::new(),
                 authorized_roots: Vec::new(),
                 settings_fingerprint: "settings".to_owned(),
                 tool_fingerprints: BTreeMap::new(),
@@ -687,6 +744,7 @@ mod tests {
             container_title: TextEdit::FromEpisodeTitle,
             video_track_name: TextEdit::FromEpisodeTitle,
             track_edits: Vec::new(),
+            file_track_edits: BTreeMap::new(),
             authorized_roots: Vec::new(),
             settings_fingerprint: "settings".to_owned(),
             tool_fingerprints: BTreeMap::new(),
