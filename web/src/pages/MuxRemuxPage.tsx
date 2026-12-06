@@ -320,6 +320,7 @@ export function MuxRemuxPage({ workflow = "remove" }: { workflow?: MuxWorkflow }
           { label: "Files changing", value: new Set(previewResult?.actions.map((action) => action.filePath) ?? []).size, tone: "text-success" },
           { label: "Planned actions", value: previewResult?.actions.length ?? 0, tone: "text-accent" },
           { label: "No change", value: previewResult?.noChangeFiles.length ?? 0, tone: "text-muted" },
+          { label: "Blocked", value: previewResult?.blocked.length ?? 0, tone: "text-warning" },
           { label: "Tools involved", value: new Set(previewResult?.actions.map((action) => action.toolName) ?? []).size, tone: "text-text" }
         ],
         sections: [
@@ -344,6 +345,11 @@ export function MuxRemuxPage({ workflow = "remove" }: { workflow?: MuxWorkflow }
               title: filePath.split(/[\\/]/).pop() || filePath,
               detail: "No MKV operations are required for this file."
             })) ?? []
+          },
+          {
+            title: "Blocked",
+            emptyText: "No selected file is blocked.",
+            rows: previewResult?.blocked.map((row) => ({ key: row.filePath, title: row.fileName, detail: row.reason })) ?? []
           }
         ]
       }}

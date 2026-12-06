@@ -5,7 +5,7 @@ import { buildMuxRequest } from "./useMuxRequest";
 import { originalsAtRisk } from "./useConfirmedApply";
 
 const action = (fileName: string, operation: string, description = "") => ({ index: 0, filePath: `/media/${fileName}`, fileName, operation, toolName: "mkvmerge", description, command: "" });
-const plan = (...actions: ReturnType<typeof action>[]): MuxPreviewResponse => ({ actions, noChangeFiles: [], summary: "", status: "", planId: null, planFingerprint: null, idempotencyKey: null });
+const plan = (...actions: ReturnType<typeof action>[]): MuxPreviewResponse => ({ actions, noChangeFiles: [], blocked: [], summary: "", status: "", planId: null, planFingerprint: null, idempotencyKey: null });
 const none = { replaced: [], deletedMp4: [], deletedSubtitles: [], overwrittenExtracts: [] };
 
 it("names the files a remux would replace", () => {
