@@ -6,9 +6,9 @@
 
 use chrono::{DateTime, Utc};
 use mkvo_contracts::{
-    JobSnapshot, JobStatus, ManualSubtitleSelection, MediaFileRow, MuxActionRow, PropEditActionRow,
-    PropEditNoChangeRow, PropEditSkippedRow, PropEditTrackConfigRow, RenamePreviewRow,
-    RenameScopeRow, TitleEditMode,
+    JobSnapshot, JobStatus, ManualSubtitleSelection, MediaFileRow, MuxActionRow, MuxBlockedRow,
+    PropEditActionRow, PropEditNoChangeRow, PropEditSkippedRow, PropEditTrackConfigRow,
+    RenamePreviewRow, RenameScopeRow, TitleEditMode,
 };
 use mkvo_domain::{IdempotencyKey, PlanId};
 use serde::{Deserialize, Serialize};
@@ -223,6 +223,8 @@ pub struct MuxPreviewResponse {
     pub actions: Vec<MuxActionRow>,
     #[serde(default)]
     pub no_change_files: Vec<String>,
+    #[serde(default)]
+    pub blocked: Vec<MuxBlockedRow>,
     pub summary: String,
     pub status: String,
     pub plan_id: Option<PlanId>,

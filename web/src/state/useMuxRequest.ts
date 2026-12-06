@@ -1,5 +1,5 @@
 import { buildMuxPreview, startMuxApply, type MediaFileRow, type MuxPreviewRequest, type MuxPreviewResponse } from "../api";
-import { useOperationRun, type OperationRunOptions } from "./useOperationRun";
+import { blockedFilesText, useOperationRun, type OperationRunOptions } from "./useOperationRun";
 
 type MuxOptions = Omit<MuxPreviewRequest, "files" | "selectedPaths" | "planId" | "planFingerprint" | "idempotencyKey">;
 
@@ -19,5 +19,5 @@ export function buildMuxRequest(files: MediaFileRow[], selectedPaths: string[], 
 
 /** The shared operation flow over mkvmerge plans. */
 export function useMuxRequest(options: Omit<OperationRunOptions<MuxPreviewRequest, MuxPreviewResponse>, "preview" | "apply" | "resultOf">) {
-  return useOperationRun<MuxPreviewRequest, MuxPreviewResponse>({ ...options, preview: buildMuxPreview, apply: startMuxApply, resultOf: (job) => job.muxResult });
+  return useOperationRun<MuxPreviewRequest, MuxPreviewResponse>({ blockedText: (plan) => blockedFilesText(plan.blocked), ...options, preview: buildMuxPreview, apply: startMuxApply, resultOf: (job) => job.muxResult });
 }

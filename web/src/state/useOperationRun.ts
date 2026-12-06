@@ -21,6 +21,8 @@ export type OperationRunOptions<Request, Result extends Plan> = {
   resultOf: (job: OperationJobResponse) => Result | null;
   startedText: (total: number) => string;
   noChangesText: string;
+  /** Says why nothing can run when the plan blocked files, instead of noChangesText. */
+  blockedText?: (plan: Result) => string | undefined;
   cancelingText?: string;
   /** Apply the previewed plan when the request has not changed since, instead of planning again. */
   reusePreview?: boolean;
@@ -28,6 +30,11 @@ export type OperationRunOptions<Request, Result extends Plan> = {
 };
 
 export { activeJobStatuses as activeStatuses };
+
+/** The first reason a plan left files out, for a status line. */
+export function blockedFilesText(rows: { reason: string }[]) {
+  return rows.length ? `${rows.length} file(s) can't be processed: ${rows[0].reason}` : undefined;
+}
 
 /** The preview, apply, progress and cancel flow every track operation shares. */
 export function useOperationRun<Request, Result extends Plan>(options: OperationRunOptions<Request, Result>) {
@@ -105,7 +112,7 @@ export function useOperationRun<Request, Result extends Plan>(options: Operation
       try {
         const previewed = options.reusePreview && lastPreview.current?.request === JSON.stringify(request) ? lastPreview.current.plan : null;
         const plan = previewed ?? await preview.mutateAsync(request);
-        if (!plan.actions.length) { setStatus(options.noChangesText); return; }
+        if (!plan.actions.length) { setStatus(options.blockedText?.(plan) ?? options.noChangesText); return; }
         if (confirm && !confirm(plan)) return;
         await applyPlan(request, plan);
       } catch { /* Mutation handlers display the error. */ }

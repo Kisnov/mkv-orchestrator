@@ -31,7 +31,7 @@ function SrtScan() {
 
 it("keeps timing by default and formats every selected file", async () => {
   localStorage.clear(); sessionStorage.clear();
-  const buildMuxPreview = vi.fn((_request: MuxPreviewRequest) => Promise.resolve({ actions: [], noChangeFiles: [], summary: "ready", status: "ready", planId: null, planFingerprint: null, idempotencyKey: null }));
+  const buildMuxPreview = vi.fn((_request: MuxPreviewRequest) => Promise.resolve({ actions: [], noChangeFiles: [], blocked: [], summary: "ready", status: "ready", planId: null, planFingerprint: null, idempotencyKey: null }));
   const user = userEvent.setup();
   renderWithBackend(<MediaLibraryProvider><OperationJobProvider><Scan/><SubtitleFormatPage/></OperationJobProvider></MediaLibraryProvider>, { buildMuxPreview });
 
@@ -50,7 +50,7 @@ it("keeps timing by default and formats every selected file", async () => {
 });
 
 it("applies the selected font size", async () => {
-  const buildMuxPreview = vi.fn((_request: MuxPreviewRequest) => Promise.resolve({ actions: [], noChangeFiles: [], summary: "ready", status: "ready", planId: null, planFingerprint: null, idempotencyKey: null }));
+  const buildMuxPreview = vi.fn((_request: MuxPreviewRequest) => Promise.resolve({ actions: [], noChangeFiles: [], blocked: [], summary: "ready", status: "ready", planId: null, planFingerprint: null, idempotencyKey: null }));
   const user = userEvent.setup();
   renderWithBackend(<MediaLibraryProvider><OperationJobProvider><Scan/><SubtitleFormatPage/></OperationJobProvider></MediaLibraryProvider>, { buildMuxPreview });
 
@@ -65,7 +65,7 @@ it("applies the selected font size", async () => {
 });
 
 it("offers SRT tracks for conversion to styled ASS", async () => {
-  const buildMuxPreview = vi.fn((_request: MuxPreviewRequest) => Promise.resolve({ actions: [], noChangeFiles: [], summary: "ready", status: "ready", planId: null, planFingerprint: null, idempotencyKey: null }));
+  const buildMuxPreview = vi.fn((_request: MuxPreviewRequest) => Promise.resolve({ actions: [], noChangeFiles: [], blocked: [], summary: "ready", status: "ready", planId: null, planFingerprint: null, idempotencyKey: null }));
   const user = userEvent.setup();
   renderWithBackend(<MediaLibraryProvider><OperationJobProvider><SrtScan/><SubtitleFormatPage/></OperationJobProvider></MediaLibraryProvider>, { buildMuxPreview });
 
@@ -76,7 +76,7 @@ it("offers SRT tracks for conversion to styled ASS", async () => {
 });
 
 it("formats only the subtitle tracks selected for each file", async () => {
-  const buildMuxPreview = vi.fn((_request: MuxPreviewRequest) => Promise.resolve({ actions: [], noChangeFiles: [], summary: "ready", status: "ready", planId: null, planFingerprint: null, idempotencyKey: null }));
+  const buildMuxPreview = vi.fn((_request: MuxPreviewRequest) => Promise.resolve({ actions: [], noChangeFiles: [], blocked: [], summary: "ready", status: "ready", planId: null, planFingerprint: null, idempotencyKey: null }));
   const user = userEvent.setup();
   renderWithBackend(<MediaLibraryProvider><OperationJobProvider><Scan/><SubtitleFormatPage/></OperationJobProvider></MediaLibraryProvider>, { buildMuxPreview });
 
@@ -91,7 +91,7 @@ it("formats only the subtitle tracks selected for each file", async () => {
 });
 
 it("batch selects and deselects a Track ID across all selected files", async () => {
-  const buildMuxPreview = vi.fn((_request: MuxPreviewRequest) => Promise.resolve({ actions: [], noChangeFiles: [], summary: "ready", status: "ready", planId: null, planFingerprint: null, idempotencyKey: null }));
+  const buildMuxPreview = vi.fn((_request: MuxPreviewRequest) => Promise.resolve({ actions: [], noChangeFiles: [], blocked: [], summary: "ready", status: "ready", planId: null, planFingerprint: null, idempotencyKey: null }));
   const user = userEvent.setup();
   renderWithBackend(<MediaLibraryProvider><OperationJobProvider><Scan/><SubtitleFormatPage/></OperationJobProvider></MediaLibraryProvider>, { buildMuxPreview });
 
@@ -110,7 +110,7 @@ it("batch selects and deselects a Track ID across all selected files", async () 
 });
 
 it("sends a negative cue offset when timing is changed", async () => {
-  const buildMuxPreview = vi.fn((_request: MuxPreviewRequest) => Promise.resolve({ actions: [], noChangeFiles: [], summary: "ready", status: "ready", planId: null, planFingerprint: null, idempotencyKey: null }));
+  const buildMuxPreview = vi.fn((_request: MuxPreviewRequest) => Promise.resolve({ actions: [], noChangeFiles: [], blocked: [], summary: "ready", status: "ready", planId: null, planFingerprint: null, idempotencyKey: null }));
   const user = userEvent.setup();
   renderWithBackend(<MediaLibraryProvider><OperationJobProvider><Scan/><SubtitleFormatPage/></OperationJobProvider></MediaLibraryProvider>, { buildMuxPreview });
   await user.click(await screen.findByRole("radio", { name: "Shift all cues" }));

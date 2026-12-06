@@ -18,7 +18,7 @@ import { describeTrackTargets } from "../lib/templateMatch";
 import { useFileSelection } from "../state/useFileSelection";
 import { useMediaLibrary } from "../state/MediaLibraryContext";
 import { usePropEditTemplate } from "../state/propEditTemplate";
-import { useOperationRun } from "../state/useOperationRun";
+import { blockedFilesText, useOperationRun } from "../state/useOperationRun";
 
 type TitleMode = "keep" | "remove" | "file" | "episode_title" | "custom";
 type TrackType = "audio" | "subtitle";
@@ -94,6 +94,7 @@ export function TrackPropertiesPage() {
     resultOf: (job) => job.propEditResult,
     startedText: (total) => `Applying ${total} track property edit(s)...`,
     noChangesText: "No changes are needed for the selected files.",
+    blockedText: (plan) => blockedFilesText(plan.skipped),
     cancelingText: "Canceling property edit job...",
     reusePreview: true
   });
@@ -568,7 +569,7 @@ function TrackEditor({ title, rows, type, defaultValue, onDefaultChange, forcedV
                   <tr key={`${type}-${track.trackNumber}`} className="bg-card hover:bg-selected">
                     <td className="border-b border-border px-3 py-2 font-semibold">{track.trackLabel}</td>
                     <td className="border-b border-border px-3 py-2">
-                      <input type="checkbox" checked={isCustom} onChange={(event) => onCustomChange(type, track.trackNumber, event.target.checked)} />
+                      <input type="checkbox" aria-label={`Custom name for ${track.trackLabel}`} checked={isCustom} onChange={(event) => onCustomChange(type, track.trackNumber, event.target.checked)} />
                     </td>
                     <td className="border-b border-border px-3 py-2">
                       {isCustom ? (
