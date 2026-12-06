@@ -516,6 +516,30 @@ describe("Library poster workflow", () => {
     await waitFor(() => expect(setFileSelection).toHaveBeenLastCalledWith([held.path], true));
   });
 
+  it("sends every file of the checked titles to Scan at once", async () => {
+    const user = userEvent.setup();
+    const show = (name: string): LibraryAuditRow => ({ ...auditRow(1, false), folderPath: `/media/tv/${name}/Season 1`, folderName: `${name} / Season 1`, templateFilePath: `/media/tv/${name}/Season 1/Episode 01.mkv`, allFilePaths: [`/media/tv/${name}/Season 1/Episode 01.mkv`] });
+    const rows = [show("Alpha Show"), show("Beta Show"), show("Gamma Show")];
+    const files = rows.flatMap((row) => row.allFilePaths.map(media));
+    const setFileSelection = vi.fn().mockResolvedValue({ selectedPaths: [] });
+    openTitleWith({
+      buildLibraryAudit: () => Promise.resolve({ summary: { groups: 3, files: 3, issueGroups: 0, standardGroups: 3 }, items: rows }),
+      setFileSelection,
+      getCurrentScanFiles: () => Promise.resolve({ updatedUtc: "2026-08-22T20:00:00Z", files, selectedPaths: [], summary: { total: 3, mkv: 3, mp4: 0, failed: 0, cached: 0 } })
+    });
+
+    await user.click(await screen.findByRole("checkbox", { name: "Select Alpha Show" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select Gamma Show" }));
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /send all files to scan/i }));
+
+    expect(setFileSelection).toHaveBeenCalledWith([
+      "/media/tv/Alpha Show/Season 1/Episode 01.mkv",
+      "/media/tv/Gamma Show/Season 1/Episode 01.mkv"
+    ], true);
+    expect(await screen.findByRole("heading", { name: "Scan" })).toBeInTheDocument();
+  });
+
   function openTitleWith(overrides: Partial<BackendClient>) {
     const backend = posterBackend({ getLibraryCatalog: () => Promise.resolve({ items: [] }), getLibraryLocalArtwork: () => Promise.reject(new Error("No local poster")), ...overrides });
     renderWithBackend(
