@@ -424,8 +424,8 @@ describe("Library poster workflow", () => {
       })
     );
 
-    expect(await screen.findByRole("button", { name: /open beta show library details/i })).toBeInTheDocument();
-    expect(screen.getByText("Und · 1")).toBeInTheDocument();
+    expect(within(await screen.findByRole("button", { name: /open alpha show library details/i })).getByText("Und · 1")).toBeInTheDocument();
+    expect(within(screen.getByRole("button", { name: /open beta show library details/i })).queryByText(/und ·/i)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Undetermined" }));
 
     expect(screen.queryByRole("button", { name: /open beta show library details/i })).not.toBeInTheDocument();

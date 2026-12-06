@@ -296,7 +296,7 @@ fn add_episode_issues(
 fn has_undetermined_track(file: &MediaFile) -> bool {
     file.tracks.iter().any(|track| {
         matches!(track.kind, TrackKind::Audio | TrackKind::Subtitle)
-            && track.language_or_undetermined() == "und"
+            && track.language_or_undetermined().eq_ignore_ascii_case("und")
     })
 }
 
@@ -863,7 +863,7 @@ mod tests {
             .push(track(2, TrackKind::Subtitle, "", "SubRip"));
         let files = vec![
             media("root/Show/Season 1/Show S01E01.mkv", "eng"),
-            media("root/Show/Season 1/Show S01E02.mkv", "und"),
+            media("root/Show/Season 1/Show S01E02.mkv", "UND"),
             subtitled,
         ];
         let audit = LibraryAuditService.build("root", &files, &[]);
