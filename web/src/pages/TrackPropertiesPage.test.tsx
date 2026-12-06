@@ -159,6 +159,34 @@ describe("Track Properties template synchronization", () => {
     forcedTrackSelections.forEach((selection) => expect(selection).toHaveValue("None"));
   });
 
+  it("restores track edits saved by the previous configuration version", async () => {
+    const scannedFile = file("Episode 01.mkv");
+    const loadedTemplate = { ...template(scannedFile.path), audioTracks: [{ trackNumber: 1, trackLabel: "Audio 1", type: "audio", currentName: "", currentLanguage: "eng", currentCodec: "AAC", currentChannels: 2, currentDefault: true, editedName: "", nameFromMetadata: false, editedLanguage: "eng" }] };
+    window.sessionStorage.setItem("mkvo.web.trackPropertiesConfiguration", JSON.stringify({
+      configurationVersion: 8, scanUpdatedUtc: "2026-08-25T20:00:00Z", templatePath: scannedFile.path,
+      containerMode: "keep", customContainerTitle: "", videoMode: "keep", customVideoTitle: "",
+      videoLanguageEnabled: false, videoLanguage: "und", defaultVideo: "Keep existing",
+      audioTracks: [{ ...loadedTemplate.audioTracks[0], editedLanguage: "jpn" }], subtitleTracks: [],
+      defaultAudio: "Keep existing", forcedAudio: "None", defaultSubtitle: "Keep existing", forcedSubtitle: "None", customTrackKeys: []
+    }));
+
+    renderWithBackend(
+      <MediaLibraryProvider><TrackPropertiesPage /></MediaLibraryProvider>,
+      {
+        getCurrentScanFiles: () => Promise.resolve({ updatedUtc: "2026-08-25T20:00:00Z", files: [scannedFile], selectedPaths: [scannedFile.path], summary: { total: 1, mkv: 1, mp4: 0, failed: 0, cached: 0 } }),
+        getWebSettings: () => Promise.resolve({ audioNamePresets: [], subtitleNamePresets: [], languagePresets: [] } as unknown as WebSettings),
+        loadPropEditTemplate: () => Promise.resolve(loadedTemplate)
+      }
+    );
+
+    await screen.findByText(`Template loaded: ${scannedFile.fileName}`);
+    await waitFor(() => {
+      const saved = JSON.parse(window.sessionStorage.getItem("mkvo.web.trackPropertiesConfiguration")!);
+      expect(saved.configurationVersion).toBe(9);
+      expect(saved.tracks.audioTracks[0].editedLanguage).toBe("jpn");
+    });
+  });
+
   it("can set or clear the first video track default flag", async () => {
     const user = userEvent.setup();
     const scannedFile = file("Episode 01.mkv");
@@ -494,6 +522,11 @@ describe("Edit Tracks file selection", () => {
 
     await user.click(screen.getByRole("checkbox", { name: "Edit each file separately" }));
     expect(screen.queryByRole("combobox", { name: /template file/i })).not.toBeInTheDocument();
+    // Without a template nothing is preselected, and a file that differs is picked like any other.
+    expect(checked()).toEqual([]);
+    for (const name of ["Episode 01.mkv", "Episode 02.mkv", "Episode 06.mkv"]) {
+      await user.click(screen.getByRole("checkbox", { name: `Select ${name}` }));
+    }
     const section = (name: string) => screen.getByText(name, { selector: "summary" }).closest("details")!;
     await waitFor(() => expect(within(section("Episode 02.mkv")).getByText(/^cat \| Episode 02\.mkv/)).toBeInTheDocument());
 
@@ -504,10 +537,42 @@ describe("Edit Tracks file selection", () => {
 
     const request = plan.mock.calls[0][0];
     expect(request.audioTracks).toEqual([]);
-    expect(request.fileTracks.map((own) => own.path)).toEqual(equalPaths);
+    expect(request.fileTracks.map((own) => own.path)).toEqual([equalPaths[0], equalPaths[1], differing[0].path]);
     const audioOf = (name: string) => request.fileTracks.find((own) => own.path === `/media/${name}`)!.audioTracks[0];
     expect(audioOf("Episode 02.mkv")).toMatchObject({ editedName: "Episode 02.mkv", editedLanguage: "eng" });
     expect(audioOf("Episode 01.mkv")).toMatchObject({ editedName: "Episode 01.mkv", editedLanguage: "cat" });
+    expect(audioOf("Episode 06.mkv")).toMatchObject({ editedName: "Episode 06.mkv", editedLanguage: "cat" });
+  });
+
+  it("rereads a file's own rows when a rescan changes its tracks, and keeps the others", async () => {
+    const user = userEvent.setup();
+    let scan = { updatedUtc: "2026-11-12T10:00:00Z", files: scanned };
+    const { plan } = renderPage({
+      getCurrentScanFiles: () => Promise.resolve({ ...scan, selectedPaths: [], summary: { total: 10, mkv: 10, mp4: 0, failed: 0, cached: 0 } }),
+      // Each row is named after the file's first audio track as the scan found it.
+      loadPropEditTemplate: (request: PropEditTemplateRequest) => {
+        const own = request.files.find((item) => item.path === request.templatePath)!;
+        return Promise.resolve({ ...template(own.path), audioTracks: [audioRow(1, own.tracks.find((track) => track.type === "audio")!.name, "cat")] });
+      }
+    });
+    await ready();
+
+    await user.click(screen.getByRole("checkbox", { name: "Edit each file separately" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select Episode 01.mkv" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select Episode 02.mkv" }));
+    const section = (name: string) => screen.getByText(name, { selector: "summary" }).closest("details")!;
+    await waitFor(() => expect(within(section("Episode 02.mkv")).getByText(/^cat \| English/)).toBeInTheDocument());
+    await user.selectOptions(within(section("Episode 02.mkv")).getAllByRole("combobox")[3], "eng");
+
+    scan = { updatedUtc: "2026-11-12T10:05:00Z", files: scanned.map((item) => item === equal[0] ? { ...item, tracks: differing[0].tracks } : item) };
+    await user.click(screen.getByRole("button", { name: "Rescan" }));
+    await waitFor(() => expect(within(section("Episode 01.mkv")).getByText(/^cat \| Català/)).toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "Preview Summary" }));
+    await waitFor(() => expect(plan).toHaveBeenCalledTimes(1));
+    const audioOf = (name: string) => plan.mock.calls[0][0].fileTracks.find((own) => own.path === `/media/${name}`)!.audioTracks[0];
+    expect(audioOf("Episode 01.mkv")).toMatchObject({ editedName: "Català" });
+    expect(audioOf("Episode 02.mkv")).toMatchObject({ editedName: "English", editedLanguage: "eng" });
   });
 
   it("recomputes the default selection when the template changes", async () => {

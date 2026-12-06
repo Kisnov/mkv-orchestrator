@@ -18,7 +18,7 @@ import type { PreviewSummaryRow } from "../components/PreviewSummaryModal";
 import { describeTrackTargets } from "../lib/templateMatch";
 import { useFileSelection } from "../state/useFileSelection";
 import { useMediaLibrary } from "../state/MediaLibraryContext";
-import { usePropEditTemplate } from "../state/propEditTemplate";
+import { propEditTemplateKey, usePropEditTemplate } from "../state/propEditTemplate";
 import { blockedFilesText, useOperationRun } from "../state/useOperationRun";
 
 type TitleMode = "keep" | "remove" | "file" | "episode_title" | "custom";
@@ -45,6 +45,13 @@ type TrackSet = {
 };
 
 type Presets = { audio: string[]; subtitle: string[]; language: string[] };
+
+/** One file's rows, with the track state they were read from. */
+type FileTrackSet = { signature: string; tracks: TrackSet };
+
+function fileSignature(file: MediaFileRow) {
+  return propEditTemplateKey(file.path, [file])[2];
+}
 
 const emptyTrackSet: TrackSet = {
   audioTracks: [],
@@ -81,13 +88,24 @@ type StoredTrackPropertiesConfiguration = {
   defaultVideo: string;
   tracks: TrackSet;
   perFile: boolean;
-  fileTracks: Record<string, TrackSet>;
+  fileTracks: Record<string, FileTrackSet>;
 };
 
 function readStoredConfiguration(): StoredTrackPropertiesConfiguration | null {
   try {
     const value = sessionStorage.getItem(configurationStorageKey);
-    return value ? JSON.parse(value) as StoredTrackPropertiesConfiguration : null;
+    if (!value) return null;
+    const stored = JSON.parse(value) as StoredTrackPropertiesConfiguration & TrackSet;
+    // Version 8 kept the template's rows at the top level.
+    if (stored.configurationVersion !== 8) return stored;
+    const { audioTracks, subtitleTracks, defaultAudio, forcedAudio, defaultSubtitle, forcedSubtitle, customTrackKeys, ...rest } = stored;
+    return {
+      ...rest,
+      configurationVersion,
+      tracks: { audioTracks, subtitleTracks, defaultAudio, forcedAudio, defaultSubtitle, forcedSubtitle, customTrackKeys },
+      perFile: false,
+      fileTracks: {}
+    };
   } catch {
     return null;
   }
@@ -112,11 +130,8 @@ export function TrackPropertiesPage() {
   const [tracks, setTracks] = useState<TrackSet>(emptyTrackSet);
   // Per-file mode edits each selected file's own tracks instead of the template's.
   const [perFile, setPerFile] = useState(currentVersion && initialConfiguration!.perFile);
-  // Per-file rows describe the tracks one scan found; rows from another scan are dropped.
-  const [fileTracksState, setFileTracksState] = useState(() => ({
-    scanUpdatedUtc: currentVersion ? initialConfiguration!.scanUpdatedUtc : null,
-    byPath: currentVersion ? initialConfiguration!.fileTracks : {} as Record<string, TrackSet>
-  }));
+  // Per-file rows, dropped once their file's tracks change.
+  const [storedFileTracks, setStoredFileTracks] = useState<Record<string, FileTrackSet>>(() => currentVersion ? initialConfiguration!.fileTracks : {});
   const [configurationReady, setConfigurationReady] = useState(false);
   // Holds the request, its plan and the differing files as they were when Apply was pressed.
   const [pendingApply, setPendingApply] = useState<{ request: PropEditPreviewRequest; plan: PropEditPreviewResponse; rows: PreviewSummaryRow[] } | null>(null);
@@ -139,20 +154,15 @@ export function TrackPropertiesPage() {
     syncFromBackend(currentScan.data);
   }, [currentScan.data]);
 
-  const scanUpdatedUtc = currentScan.data?.updatedUtc ?? null;
-  const fileTracks = useMemo(
-    () => fileTracksState.scanUpdatedUtc === scanUpdatedUtc ? fileTracksState.byPath : {},
-    [fileTracksState, scanUpdatedUtc]
-  );
-
-  function setFileTrack(path: string, next: TrackSet) {
-    setFileTracksState((current) => ({
-      scanUpdatedUtc,
-      byPath: { ...(current.scanUpdatedUtc === scanUpdatedUtc ? current.byPath : {}), [path]: next }
-    }));
-  }
-
   const mkvFiles = useMemo(() => files.filter((file) => file.extension.toLowerCase() === ".mkv"), [files]);
+  const fileTracks = useMemo(() => {
+    const current: Record<string, TrackSet> = {};
+    for (const file of mkvFiles) {
+      const stored = storedFileTracks[file.path];
+      if (stored?.signature === fileSignature(file)) current[file.path] = stored.tracks;
+    }
+    return current;
+  }, [mkvFiles, storedFileTracks]);
 
   useEffect(() => {
     // The shared template can be any scanned file; only an MKV can be edited.
@@ -165,8 +175,10 @@ export function TrackPropertiesPage() {
 
   const templateFile = useMemo(() => mkvFiles.find((file) => file.path === templatePath) ?? null, [mkvFiles, templatePath]);
 
+  // Per-file mode has no template, so nothing is preselected or flagged as differing.
+  const selectionTemplate = perFile ? null : templateFile;
   // Page-local: selections made in Rename, Mux/Remux, or the library do not narrow this workflow.
-  const selection = useFileSelection(mkvFiles, templateFile);
+  const selection = useFileSelection(mkvFiles, selectionTemplate);
   const selectedMkvPaths = selection.selectedPaths;
   const nonMkvCount = files.length - mkvFiles.length;
 
@@ -234,7 +246,7 @@ export function TrackPropertiesPage() {
       defaultVideo,
       tracks,
       perFile,
-      fileTracks
+      fileTracks: storedFileTracks
     };
     try {
       sessionStorage.setItem(configurationStorageKey, JSON.stringify(value));
@@ -243,7 +255,7 @@ export function TrackPropertiesPage() {
     }
   }, [
     currentScan.data, configurationReady, template, templatePath, containerMode, customContainerTitle, videoMode, customVideoTitle,
-    videoLanguageEnabled, videoLanguage, defaultVideo, tracks, perFile, fileTracks
+    videoLanguageEnabled, videoLanguage, defaultVideo, tracks, perFile, storedFileTracks
   ]);
 
   useEffect(() => {
@@ -431,7 +443,7 @@ export function TrackPropertiesPage() {
               ))}
             </select>
       </>}
-      files={<FileSelectionTable title="Files" files={mkvFiles} templateFile={templateFile} selection={selection} warnDiffering={!perFile} matchingAction={!perFile} tintRows />}
+      files={<FileSelectionTable title="Files" files={mkvFiles} templateFile={selectionTemplate} selection={selection} warnDiffering matchingAction={!perFile} tintRows />}
       details={<>
             <div className="flex shrink-0 items-center justify-between gap-3">
               <h2 className="text-base font-semibold">Edit Tracks</h2>
@@ -445,7 +457,7 @@ export function TrackPropertiesPage() {
                     key={file.path}
                     file={file}
                     tracks={fileTracks[file.path]}
-                    onChange={(next) => setFileTrack(file.path, next)}
+                    onChange={(next) => setStoredFileTracks((current) => ({ ...current, [file.path]: { signature: fileSignature(file), tracks: next } }))}
                     presets={presets}
                   />
                 ))}
@@ -544,7 +556,7 @@ function FileTrackSection({ file, tracks, onChange, presets }: {
   onChange: (next: TrackSet) => void;
   presets: Presets;
 }) {
-  // Read on its own, so each file's rows are its own tracks.
+  // Read on its own and keyed by the file's tracks, so the rows always match the file.
   const load = usePropEditTemplate(file.path, [file]);
   useEffect(() => {
     if (load.data && !tracks) onChange(trackSetFromTemplate(load.data));
