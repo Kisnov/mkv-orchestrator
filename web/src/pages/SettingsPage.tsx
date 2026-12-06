@@ -53,6 +53,7 @@ const defaultAudioNamePresets = ["English", "Japanese", "Commentary"];
 const defaultSubtitleNamePresets = ["Dialogue", "English", "English Forced", "English SDH", "Signs & Songs", "Fansub"];
 const defaultLanguagePresets = ["eng", "jpn", "kor", "und"];
 const defaultIgnoredSubfolders = ["Backdrops", "Extras", "Featurettes", "OVAs", "Sample", "Samples", "Specials", "Trailer", "Trailers"];
+const defaultIgnoredFileEndings = ["-trailer", "-sample", "-featurette", "-extra", "-behindthescenes", "-deleted", "-interview"];
 const autoSaveDelayMillis = 900;
 const savedSecretPlaceholder = "••••••••••••";
 
@@ -173,6 +174,7 @@ export function SettingsPage() {
   const [subtitleNamePresetsText, setSubtitleNamePresetsText] = useState("");
   const [languagePresetsText, setLanguagePresetsText] = useState("");
   const [ignoredSubfoldersText, setIgnoredSubfoldersText] = useState("");
+  const [ignoredFileEndingsText, setIgnoredFileEndingsText] = useState("");
   const [muxAudioDefaults, setMuxAudioDefaults] = useState("eng,jpn");
   const [muxSubtitleDefaults, setMuxSubtitleDefaults] = useState("eng");
   const [mkvToolNixDirectory, setMkvToolNixDirectory] = useState("");
@@ -235,6 +237,7 @@ export function SettingsPage() {
     setSubtitleNamePresetsText((webSettings.data.subtitleNamePresets ?? []).join("\n"));
     setLanguagePresetsText((webSettings.data.languagePresets ?? []).join("\n"));
     setIgnoredSubfoldersText((webSettings.data.ignoredScanFolderNames ?? []).join("\n"));
+    setIgnoredFileEndingsText((webSettings.data.ignoredScanFileSuffixes ?? []).join("\n"));
     setMuxAudioDefaults(webSettings.data.mkvMergeDefaultAudioLanguages || "eng,jpn");
     setMuxSubtitleDefaults(webSettings.data.mkvMergeDefaultSubtitleLanguages || "eng");
     setMkvToolNixDirectory(webSettings.data.mkvToolNixDirectory ?? "");
@@ -281,6 +284,7 @@ export function SettingsPage() {
     subtitleNamePresets: normalizeLineList(subtitleNamePresetsText),
     languagePresets: normalizeLineList(languagePresetsText),
     ignoredScanFolderNames: normalizeLineList(ignoredSubfoldersText),
+    ignoredScanFileSuffixes: normalizeLineList(ignoredFileEndingsText),
     mkvMergeDefaultAudioLanguages: muxAudioDefaults,
     mkvMergeDefaultSubtitleLanguages: muxSubtitleDefaults,
     mkvToolNixDirectory: mkvToolNixDirectory.trim() || null,
@@ -908,6 +912,7 @@ export function SettingsPage() {
                       setSubtitleNamePresetsText(defaultSubtitleNamePresets.join("\n"));
                       setLanguagePresetsText(defaultLanguagePresets.join("\n"));
                       setIgnoredSubfoldersText(defaultIgnoredSubfolders.join("\n"));
+                      setIgnoredFileEndingsText(defaultIgnoredFileEndings.join("\n"));
                       setMuxAudioDefaults("eng,jpn");
                       setMuxSubtitleDefaults("eng");
                     }}
@@ -917,11 +922,12 @@ export function SettingsPage() {
                     Reset All Presets
                   </button>
               }>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
                   <PresetEditor label="Audio Name Presets" value={audioNamePresetsText} onChange={setAudioNamePresetsText} />
                   <PresetEditor label="Subtitle Name Presets" value={subtitleNamePresetsText} onChange={setSubtitleNamePresetsText} />
                   <PresetEditor label="Language Presets" value={languagePresetsText} onChange={setLanguagePresetsText} />
                   <PresetEditor label="Ignored Subfolders" value={ignoredSubfoldersText} onChange={setIgnoredSubfoldersText} />
+                  <PresetEditor label="Ignored File Endings" value={ignoredFileEndingsText} onChange={setIgnoredFileEndingsText} />
                 </div>
               </SettingsCard>
 

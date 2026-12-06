@@ -141,6 +141,9 @@ pub struct ScanRequest {
     pub force_refresh: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_workers: Option<usize>,
+    /// Filled in from Settings when not given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ignored_file_suffixes: Option<Vec<String>>,
     /// Leave the working set as it is and serve the files from the job of
     /// this scan. The Library overview reads every library, not what the
     /// user is working on.
@@ -381,6 +384,8 @@ pub struct WebSettings {
     #[serde(default)]
     pub ignored_scan_folder_names: Vec<String>,
     #[serde(default)]
+    pub ignored_scan_file_suffixes: Vec<String>,
+    #[serde(default)]
     pub use_quick_hash_on_unreliable_timestamps: bool,
     #[serde(default)]
     pub rename_preview_compact_view: bool,
@@ -433,6 +438,7 @@ impl Default for WebSettings {
             default_root_name: default_home_name(),
             library_roots: Vec::new(),
             ignored_scan_folder_names: Vec::new(),
+            ignored_scan_file_suffixes: Vec::new(),
             use_quick_hash_on_unreliable_timestamps: false,
             rename_preview_compact_view: false,
             max_scan_workers: default_max_scan_workers(),
@@ -474,6 +480,7 @@ pub struct WebSettingsRequest {
     pub default_root_name: Option<String>,
     pub library_roots: Option<Vec<SourceRoot>>,
     pub ignored_scan_folder_names: Option<Vec<String>>,
+    pub ignored_scan_file_suffixes: Option<Vec<String>>,
     pub use_quick_hash_on_unreliable_timestamps: Option<bool>,
     pub rename_preview_compact_view: Option<bool>,
     pub max_scan_workers: Option<usize>,
@@ -1032,6 +1039,8 @@ pub struct LibraryAuditRow {
     pub issues: Vec<String>,
     #[serde(default)]
     pub issue_file_paths: Vec<String>,
+    #[serde(default)]
+    pub undetermined_file_paths: Vec<String>,
     #[serde(default)]
     pub all_file_paths: Vec<String>,
 }

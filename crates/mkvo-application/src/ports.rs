@@ -22,6 +22,7 @@ use crate::PortError;
 pub struct MediaEnumerationRequest {
     pub roots: Vec<PathBuf>,
     pub ignored_folder_names: BTreeSet<String>,
+    pub ignored_file_suffixes: BTreeSet<String>,
     pub supported_extensions: BTreeSet<String>,
 }
 

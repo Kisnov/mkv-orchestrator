@@ -326,6 +326,12 @@ fn web_settings(
             })
             .collect(),
         ignored_scan_folder_names: settings.scan.ignored_folder_names.iter().cloned().collect(),
+        ignored_scan_file_suffixes: settings
+            .scan
+            .ignored_file_suffixes
+            .iter()
+            .cloned()
+            .collect(),
         use_quick_hash_on_unreliable_timestamps: settings
             .scan
             .use_quick_hash_on_unreliable_timestamps,
@@ -471,6 +477,9 @@ fn apply_web_settings_request(
     }
     if let Some(values) = request.ignored_scan_folder_names {
         settings.scan.ignored_folder_names = normalized_strings(values).into_iter().collect();
+    }
+    if let Some(values) = request.ignored_scan_file_suffixes {
+        settings.scan.ignored_file_suffixes = normalized_strings(values).into_iter().collect();
     }
     if let Some(value) = request.use_quick_hash_on_unreliable_timestamps {
         settings.scan.use_quick_hash_on_unreliable_timestamps = value;
@@ -1561,6 +1570,7 @@ mod tests {
             default_root: Some(Some("D:/media".to_owned())),
             default_root_name: Some("Media".to_owned()),
             ignored_scan_folder_names: Some(vec!["Trailers".to_owned()]),
+            ignored_scan_file_suffixes: Some(vec![" -trailer ".to_owned()]),
             use_quick_hash_on_unreliable_timestamps: Some(true),
             max_scan_workers: Some(6),
             max_edit_workers: Some(3),
@@ -1614,6 +1624,7 @@ mod tests {
         );
         assert_eq!(view.default_root_name, "Media");
         assert_eq!(view.ignored_scan_folder_names, vec!["Trailers".to_owned()]);
+        assert_eq!(view.ignored_scan_file_suffixes, vec!["-trailer".to_owned()]);
         assert!(view.use_quick_hash_on_unreliable_timestamps);
         assert_eq!(view.subtitle_fonts.len(), 1);
         assert_eq!(view.subtitle_fonts[0].family, "Drawing Brutal Demo");
