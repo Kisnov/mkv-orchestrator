@@ -648,7 +648,7 @@ const LibraryPosterCard = memo(function LibraryPosterCard({ title, checked, sele
     }
     : undefined;
   return (
-    <div className="group/card relative min-w-0">
+    <div className="group/card relative grid min-w-0">
       <button ref={card} type="button" onClick={() => onOpen(title.id)} onContextMenu={(event) => onContextMenu(event, title.id)} className="group -m-1 min-w-0 select-none p-1 text-left [contain-intrinsic-size:auto_9.875rem_auto_18.5rem] [content-visibility:auto]" title={title.title} aria-label={`Open ${title.title} library details`}>
         <div className={`relative aspect-[2/3] overflow-hidden rounded-xl bg-[#64748B] ${checked ? "ring-2 ring-accent" : "ring-1 ring-border"} transition duration-150 group-hover:-translate-y-1 group-hover:ring-2 group-hover:ring-accent group-focus-visible:ring-2 group-focus-visible:ring-accent`}>
           {imageUrl ? <img src={imageUrl} alt={`${title.title} poster`} loading="lazy" onError={onImageError} className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center bg-[#64748B] px-4 text-center text-xs font-bold uppercase tracking-wider text-white"><div><Film size={34} className="mx-auto mb-3 opacity-80" />No poster found</div></div>}
