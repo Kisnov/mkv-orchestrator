@@ -183,6 +183,13 @@ impl ScanService {
                 .map(|value| value.trim().to_lowercase())
                 .filter(|value| !value.is_empty())
                 .collect(),
+            ignored_file_suffixes: request
+                .ignored_file_suffixes
+                .iter()
+                .flatten()
+                .map(|value| value.trim().to_lowercase())
+                .filter(|value| !value.is_empty())
+                .collect(),
             supported_extensions: ["mkv", "mka", "webm", "mp4", "m4v"]
                 .into_iter()
                 .map(str::to_owned)

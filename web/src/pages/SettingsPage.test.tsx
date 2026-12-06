@@ -29,6 +29,7 @@ function settings(overrides: Partial<WebSettings> = {}): WebSettings {
     defaultRootName: "Home",
     libraryRoots: [],
     ignoredScanFolderNames: [],
+    ignoredScanFileSuffixes: [],
     useQuickHashOnUnreliableTimestamps: false,
     renamePreviewCompactView: false,
     maxScanWorkers: 4,
@@ -565,6 +566,9 @@ describe("Settings defaults", () => {
     expect(request.languagePresets).toEqual(["eng", "jpn", "kor", "und"]);
     expect(request.ignoredScanFolderNames).toEqual([
       "Backdrops", "Extras", "Featurettes", "OVAs", "Sample", "Samples", "Specials", "Trailer", "Trailers"
+    ]);
+    expect(request.ignoredScanFileSuffixes).toEqual([
+      "-trailer", "-sample", "-featurette", "-extra", "-behindthescenes", "-deleted", "-interview"
     ]);
     expect(request.mkvMergeDefaultAudioLanguages).toBe("eng,jpn");
     expect(request.mkvMergeDefaultSubtitleLanguages).toBe("eng");

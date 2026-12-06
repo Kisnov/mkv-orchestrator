@@ -80,6 +80,13 @@ impl AppSettings {
             .map(|value| value.trim().to_owned())
             .filter(|value| !value.is_empty())
             .collect();
+        self.scan.ignored_file_suffixes = self
+            .scan
+            .ignored_file_suffixes
+            .into_iter()
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+            .collect();
         let mut seen_templates = BTreeSet::new();
         self.rename.templates = self
             .rename
@@ -270,10 +277,28 @@ pub struct ScanSettings {
     pub library_roots: Vec<LibraryRoot>,
     #[serde(default)]
     pub ignored_folder_names: BTreeSet<String>,
+    /// File name endings (before the extension) that scans skip, such as `-trailer`.
+    #[serde(default = "default_ignored_file_suffixes")]
+    pub ignored_file_suffixes: BTreeSet<String>,
     #[serde(default = "default_supported_extensions")]
     pub supported_extensions: BTreeSet<String>,
     #[serde(default)]
     pub use_quick_hash_on_unreliable_timestamps: bool,
+}
+
+fn default_ignored_file_suffixes() -> BTreeSet<String> {
+    [
+        "-trailer",
+        "-sample",
+        "-featurette",
+        "-extra",
+        "-behindthescenes",
+        "-deleted",
+        "-interview",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect()
 }
 
 fn default_supported_extensions() -> BTreeSet<String> {
@@ -307,6 +332,7 @@ impl Default for ScanSettings {
             .into_iter()
             .map(str::to_owned)
             .collect(),
+            ignored_file_suffixes: default_ignored_file_suffixes(),
             supported_extensions: default_supported_extensions(),
             use_quick_hash_on_unreliable_timestamps: false,
         }
