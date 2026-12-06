@@ -124,15 +124,15 @@ describe("Track Properties template synchronization", () => {
     await userEvent.setup().selectOptions(autoChannelOption.closest("select")!, "__mkvo_channel_track_name__");
     await waitFor(() => {
       const saved = JSON.parse(window.sessionStorage.getItem("mkvo.web.trackPropertiesConfiguration")!);
-      expect(saved.audioTracks[0].nameFromChannels).toBe(true);
-      expect(saved.audioTracks[0].nameFromMetadata).toBe(false);
+      expect(saved.tracks.audioTracks[0].nameFromChannels).toBe(true);
+      expect(saved.tracks.audioTracks[0].nameFromMetadata).toBe(false);
     });
     await userEvent.setup().selectOptions(autoChannelOption.closest("select")!, "__mkvo_codec_channel_track_name__");
     await waitFor(() => {
       const saved = JSON.parse(window.sessionStorage.getItem("mkvo.web.trackPropertiesConfiguration")!);
-      expect(saved.audioTracks[0].nameFromCodecChannels).toBe(true);
-      expect(saved.audioTracks[0].nameFromChannels).toBe(false);
-      expect(saved.audioTracks[0].nameFromMetadata).toBe(false);
+      expect(saved.tracks.audioTracks[0].nameFromCodecChannels).toBe(true);
+      expect(saved.tracks.audioTracks[0].nameFromChannels).toBe(false);
+      expect(saved.tracks.audioTracks[0].nameFromMetadata).toBe(false);
     });
   });
 
@@ -479,6 +479,35 @@ describe("Edit Tracks file selection", () => {
     await waitFor(() => expect(apply).toHaveBeenCalledTimes(1));
     expect(apply.mock.calls[0][0].selectedPaths).toEqual(equalPaths);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("edits each selected file's own tracks and sends them file by file", async () => {
+    const user = userEvent.setup();
+    const { plan } = renderPage({
+      // Each file's audio track is named after the file, so a row shows whose tracks it holds.
+      loadPropEditTemplate: (request: PropEditTemplateRequest) => Promise.resolve({
+        ...template(request.templatePath ?? ""),
+        audioTracks: [audioRow(1, request.templatePath!.split("/").pop()!, "cat")]
+      })
+    });
+    await ready();
+
+    await user.click(screen.getByRole("checkbox", { name: "Edit each file separately" }));
+    expect(screen.queryByRole("combobox", { name: /template file/i })).not.toBeInTheDocument();
+    const section = (name: string) => screen.getByText(name, { selector: "summary" }).closest("details")!;
+    await waitFor(() => expect(within(section("Episode 02.mkv")).getByText(/^cat \| Episode 02\.mkv/)).toBeInTheDocument());
+
+    // Audio: default, forced, then name and language for each row.
+    await user.selectOptions(within(section("Episode 02.mkv")).getAllByRole("combobox")[3], "eng");
+    await user.click(screen.getByRole("button", { name: "Preview Summary" }));
+    await waitFor(() => expect(plan).toHaveBeenCalledTimes(1));
+
+    const request = plan.mock.calls[0][0];
+    expect(request.audioTracks).toEqual([]);
+    expect(request.fileTracks.map((own) => own.path)).toEqual(equalPaths);
+    const audioOf = (name: string) => request.fileTracks.find((own) => own.path === `/media/${name}`)!.audioTracks[0];
+    expect(audioOf("Episode 02.mkv")).toMatchObject({ editedName: "Episode 02.mkv", editedLanguage: "eng" });
+    expect(audioOf("Episode 01.mkv")).toMatchObject({ editedName: "Episode 01.mkv", editedLanguage: "cat" });
   });
 
   it("recomputes the default selection when the template changes", async () => {
