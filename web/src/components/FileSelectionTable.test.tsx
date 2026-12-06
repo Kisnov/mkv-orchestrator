@@ -52,6 +52,48 @@ function box(name: string) {
 }
 
 describe("FileSelectionTable", () => {
+  it("shows a long file name whole, leaving any cut to the column width", () => {
+    const long = "Batman v Superman Dawn of Justice (2016) [tmdbid-209112] - [WEBDL-1080p][AAC 5.1][x264 8bit]-TotsRucs.mkv";
+    render(<Harness initialFiles={[file(long)]} />);
+
+    expect(screen.getByText(long)).toBeInTheDocument();
+    expect(screen.queryByText(/…$/)).not.toBeInTheDocument();
+  });
+
+  it("widens the File column from the keyboard, remembers it, and Home gives the free space back", async () => {
+    const user = userEvent.setup();
+    localStorage.removeItem("mkvo.web.fileColumnWidth");
+    // jsdom lays nothing out: the header fills 300 px of free space unless its minimum is wider.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return { width: Math.max(parseFloat(this.style.minWidth) || 0, 300) } as DOMRect;
+    });
+    const { unmount } = render(<Harness />);
+    const handle = screen.getByRole("separator", { name: "Resize File column" });
+    const header = screen.getByRole("columnheader", { name: /File/ });
+
+    handle.focus();
+    // Narrower than the free space shows no change, so each step starts from the rendered width.
+    await user.keyboard("{ArrowLeft}{ArrowLeft}");
+    expect(handle).toHaveAttribute("aria-valuenow", "260");
+    await user.keyboard("{ArrowRight}");
+    expect(handle).toHaveAttribute("aria-valuenow", "340");
+    await user.keyboard("{ArrowRight}");
+    expect(handle).toHaveAttribute("aria-valuenow", "380");
+    expect(header).toHaveStyle({ minWidth: "380px" });
+    expect(localStorage.getItem("mkvo.web.fileColumnWidth")).toBe("380");
+    unmount();
+
+    render(<Harness />);
+    const again = screen.getByRole("separator", { name: "Resize File column" });
+    expect(again).toHaveAttribute("aria-valuenow", "380");
+    again.focus();
+    await user.keyboard("{Home}");
+    expect(again).not.toHaveAttribute("aria-valuenow");
+    expect(again).toHaveAttribute("aria-valuetext", "Automatic");
+    expect(screen.getByRole("columnheader", { name: /File/ }).style.minWidth).toBe("");
+    expect(localStorage.getItem("mkvo.web.fileColumnWidth")).toBeNull();
+  });
+
   it("starts with the template and the files equal to it, and says how many differ", () => {
     render(<Harness />);
 
