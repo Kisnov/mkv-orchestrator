@@ -570,9 +570,11 @@ describe("Library poster workflow", () => {
     const show = (name: string): LibraryAuditRow => ({ ...auditRow(1, false), folderPath: `/media/tv/${name}/Season 1`, folderName: `${name} / Season 1` });
     openTitleWith({ buildLibraryAudit: () => Promise.resolve({ summary: { groups: 2, files: 2, issueGroups: 0, standardGroups: 2 }, items: [show("Alpha Show"), show("Beta Show")] }) });
 
-    await user.click(await screen.findByRole("button", { name: "Select" }));
+    await screen.findByRole("button", { name: "Open Alpha Show library details" });
+    await user.click(screen.getByRole("button", { name: "Select" }));
     expect(screen.getByText("0 selected")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Open Alpha Show library details" }));
+    await user.click(screen.getByRole("button", { name: "Select Alpha Show" }));
+    expect(screen.getByRole("button", { name: "Select Alpha Show" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("checkbox", { name: "Select Alpha Show" })).toBeChecked();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 

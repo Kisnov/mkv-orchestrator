@@ -564,7 +564,7 @@ export function LibraryPage() {
               {displayedTitles.map((title) => {
                 const serverPoster = Boolean(selectedServerId && title.catalogItem?.hasPoster && !credentialMessage);
                 const posterUrl = serverPoster ? libraryArtworkUrl({ serverId: selectedServerId!, itemId: title.catalogItem!.id }, artworkGeneration) : undefined;
-                return <LibraryPosterCard key={title.id} title={title} checked={checkedTitleIds.has(title.id)} selecting={selectMode || checkedTitles.length > 0} onToggleChecked={toggleTitleChecked} serverId={selectedServerId} posterUrl={posterUrl} inlineServerPoster={serverPoster && posterUrl === undefined} artworkGeneration={artworkGeneration} onServerPosterError={reportServerPosterError} onOpen={selectMode ? toggleTitleChecked : setSelectedTitleId} onContextMenu={openPosterMenu} />;
+                return <LibraryPosterCard key={title.id} title={title} checked={checkedTitleIds.has(title.id)} selecting={selectMode || checkedTitles.length > 0} selectMode={selectMode} onToggleChecked={toggleTitleChecked} serverId={selectedServerId} posterUrl={posterUrl} inlineServerPoster={serverPoster && posterUrl === undefined} artworkGeneration={artworkGeneration} onServerPosterError={reportServerPosterError} onOpen={setSelectedTitleId} onContextMenu={openPosterMenu} />;
               })}
             </div>
           ) : (
@@ -608,6 +608,8 @@ type PosterCardProps = {
   checked: boolean;
   /** Select is on or some title is checked, so every checkbox stays visible. */
   selecting: boolean;
+  /** Clicking the poster checks it instead of opening it. */
+  selectMode: boolean;
   onToggleChecked: (titleId: string) => void;
   serverId?: string;
   /** The media-server poster as an image URL (web). */
@@ -622,7 +624,7 @@ type PosterCardProps = {
 
 // Memoised so progress text and filter typing do not repaint every card; off-screen
 // cards skip rendering, and the padding keeps the hover lift and ring inside their paint box.
-const LibraryPosterCard = memo(function LibraryPosterCard({ title, checked, selecting, onToggleChecked, serverId, posterUrl, inlineServerPoster, artworkGeneration, onOpen, onContextMenu, onServerPosterError }: PosterCardProps) {
+const LibraryPosterCard = memo(function LibraryPosterCard({ title, checked, selecting, selectMode, onToggleChecked, serverId, posterUrl, inlineServerPoster, artworkGeneration, onOpen, onContextMenu, onServerPosterError }: PosterCardProps) {
   const [card, seen] = useSeenOnScreen<HTMLButtonElement>();
   const [posterFailed, setPosterFailed] = useState(false);
   const serverPoster = posterUrl && !posterFailed ? posterUrl : "";
@@ -651,7 +653,7 @@ const LibraryPosterCard = memo(function LibraryPosterCard({ title, checked, sele
     : undefined;
   return (
     <div className="group/card relative min-w-0">
-      <button ref={card} type="button" onClick={() => onOpen(title.id)} onContextMenu={(event) => onContextMenu(event, title.id)} className="group -m-1 min-w-0 select-none p-1 text-left [contain-intrinsic-size:auto_9.875rem_auto_18.5rem] [content-visibility:auto]" title={title.title} aria-label={`Open ${title.title} library details`}>
+      <button ref={card} type="button" onClick={() => (selectMode ? onToggleChecked : onOpen)(title.id)} onContextMenu={(event) => onContextMenu(event, title.id)} className="group -m-1 min-w-0 select-none p-1 text-left [contain-intrinsic-size:auto_9.875rem_auto_18.5rem] [content-visibility:auto]" title={title.title} aria-label={selectMode ? `Select ${title.title}` : `Open ${title.title} library details`} aria-pressed={selectMode ? checked : undefined}>
         <div className={`relative aspect-[2/3] overflow-hidden rounded-xl bg-[#64748B] ${checked ? "ring-2 ring-accent" : "ring-1 ring-border"} transition duration-150 group-hover:-translate-y-1 group-hover:ring-2 group-hover:ring-accent group-focus-visible:ring-2 group-focus-visible:ring-accent`}>
           {imageUrl ? <img src={imageUrl} alt={`${title.title} poster`} loading="lazy" onError={onImageError} className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center bg-[#64748B] px-4 text-center text-xs font-bold uppercase tracking-wider text-white"><div><Film size={34} className="mx-auto mb-3 opacity-80" />No poster found</div></div>}
           <div className="absolute inset-x-0 bottom-0 flex flex-wrap gap-1 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-2 pb-2 pt-10">
