@@ -569,7 +569,7 @@ function TrackEditor({ title, rows, type, defaultValue, onDefaultChange, forcedV
                   <tr key={`${type}-${track.trackNumber}`} className="bg-card hover:bg-selected">
                     <td className="border-b border-border px-3 py-2 font-semibold">{track.trackLabel}</td>
                     <td className="border-b border-border px-3 py-2">
-                      <input type="checkbox" checked={isCustom} onChange={(event) => onCustomChange(type, track.trackNumber, event.target.checked)} />
+                      <input type="checkbox" aria-label={`Custom name for ${track.trackLabel}`} checked={isCustom} onChange={(event) => onCustomChange(type, track.trackNumber, event.target.checked)} />
                     </td>
                     <td className="border-b border-border px-3 py-2">
                       {isCustom ? (
